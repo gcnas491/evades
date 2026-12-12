@@ -1,0 +1,97 @@
+{"at": "2026-12-07T22:19:33", "msg": "examinadora: olheiro confirma inimigo gigante de verdade (r~3.35); visao nao sera mudada"}
+{"at": "2026-12-07T22:19:34", "msg": "examinadora: morte impossivel descartada - impossivel no replay: comeca_dentro_do_inimigo, sem_saida_desde_o_inicio (folga inicial -2.32, maior inimigo perto r=3.35, direcoes que escapam 0/9)"}
+{"at": "2026-12-07T22:19:34", "msg": "examinadora: morte n nao reproduzida no replay (folga minima do caminho real 8.18, cerebro atual 0.8): guardada so como teste de regressao"}
+{"at": "2026-12-07T22:19:34", "msg": "olheiro: assistindo 8 quadros com qwen2.5vl:7b..."}
+{"at": "2026-12-07T22:19:34", "msg": "olheiro (0.0s): bola preta veio de baixo | erro: desviou_tarde"}
+{"at": "2026-12-07T22:19:34", "msg": "vision v1 -> v2 (teste): x"}
+{"at": "2026-12-07T22:19:34", "msg": "ROLLBACK vision v2 -> v3 (conteudo da v1): teste"}
+{"at": "2026-12-07T22:19:35", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-07T22:19:35", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-07T22:19:35", "msg": "teste v5.5: isto nao pode ir para o painel"}
+{"at": "2026-12-08T09:04:41", "msg": "examinadora: olheiro confirma inimigo gigante de verdade (r~3.35); visao nao sera mudada"}
+{"at": "2026-12-08T09:04:41", "msg": "examinadora: morte impossivel descartada - impossivel no replay: comeca_dentro_do_inimigo, sem_saida_desde_o_inicio (folga inicial -2.32, maior inimigo perto r=3.35, direcoes que escapam 0/9)"}
+{"at": "2026-12-08T09:04:41", "msg": "examinadora: morte n nao reproduzida no replay (folga minima do caminho real 8.18, cerebro atual 0.8): guardada so como teste de regressao"}
+{"at": "2026-12-08T09:04:42", "msg": "olheiro: assistindo 8 quadros com qwen2.5vl:7b..."}
+{"at": "2026-12-08T09:04:42", "msg": "olheiro (0.0s): bola preta veio de baixo | erro: desviou_tarde"}
+{"at": "2026-12-08T09:04:42", "msg": "vision v1 -> v2 (teste): x"}
+{"at": "2026-12-08T09:04:42", "msg": "ROLLBACK vision v2 -> v3 (conteudo da v1): teste"}
+{"at": "2026-12-08T09:04:43", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-08T09:04:43", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-08T09:04:43", "msg": "teste v5.5: isto nao pode ir para o painel"}
+{"at": "2026-12-08T23:57:06", "msg": "examinadora: olheiro confirma inimigo gigante de verdade (r~3.35); visao nao sera mudada"}
+{"at": "2026-12-08T23:57:06", "msg": "examinadora: morte impossivel descartada - impossivel no replay: comeca_dentro_do_inimigo, sem_saida_desde_o_inicio (folga inicial -2.32, maior inimigo perto r=3.35, direcoes que escapam 0/9)"}
+{"at": "2026-12-08T23:57:06", "msg": "examinadora: morte n nao reproduzida no replay (folga minima do caminho real 8.18, cerebro atual 0.8): guardada so como teste de regressao"}
+{"at": "2026-12-08T23:57:06", "msg": "olheiro: assistindo 8 quadros com qwen2.5vl:7b..."}
+{"at": "2026-12-08T23:57:06", "msg": "olheiro (0.0s): bola preta veio de baixo | erro: desviou_tarde"}
+{"at": "2026-12-08T23:57:06", "msg": "vision v1 -> v2 (teste): x"}
+{"at": "2026-12-08T23:57:06", "msg": "ROLLBACK vision v2 -> v3 (conteudo da v1): teste"}
+{"at": "2026-12-08T23:57:07", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-08T23:57:07", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-08T23:57:07", "msg": "teste v5.5: isto nao pode ir para o painel"}
+{"at": "2026-12-08T23:59:20", "msg": "examinadora: olheiro confirma inimigo gigante de verdade (r~3.35); visao nao sera mudada"}
+{"at": "2026-12-08T23:59:20", "msg": "examinadora: morte impossivel descartada - impossivel no replay: comeca_dentro_do_inimigo, sem_saida_desde_o_inicio (folga inicial -2.32, maior inimigo perto r=3.35, direcoes que escapam 0/9)"}
+{"at": "2026-12-08T23:59:20", "msg": "examinadora: morte n nao reproduzida no replay (folga minima do caminho real 8.18, cerebro atual 0.8): guardada so como teste de regressao"}
+{"at": "2026-12-08T23:59:21", "msg": "olheiro: assistindo 8 quadros com qwen2.5vl:7b..."}
+{"at": "2026-12-08T23:59:21", "msg": "olheiro (0.0s): bola preta veio de baixo | erro: desviou_tarde"}
+{"at": "2026-12-08T23:59:21", "msg": "vision v1 -> v2 (teste): x"}
+{"at": "2026-12-08T23:59:21", "msg": "ROLLBACK vision v2 -> v3 (conteudo da v1): teste"}
+{"at": "2026-12-08T23:59:22", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-08T23:59:22", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-08T23:59:22", "msg": "teste v5.5: isto nao pode ir para o painel"}
+{"at": "2026-12-08T23:59:23", "msg": "olheiro: assistindo 8 quadros com qwen2.5vl:7b..."}
+{"at": "2026-12-08T23:59:23", "msg": "olheiro: o Ollama recusou o pedido (HTTP 400: invalid image input)"}
+{"at": "2026-12-08T23:59:23", "msg": "olheiro: assistindo 4 quadros com qwen2.5vl:7b... (tentativa 2)"}
+{"at": "2026-12-08T23:59:23", "msg": "olheiro: o Ollama recusou o pedido (HTTP 400: invalid image input)"}
+{"at": "2026-12-08T23:59:23", "msg": "olheiro: assistindo 4 quadros com qwen2.5vl:7b... (tentativa 3)"}
+{"at": "2026-12-08T23:59:23", "msg": "olheiro (0.0s): bateu numa bola cinza | erro: desviou_tarde"}
+{"at": "2026-12-08T23:59:23", "msg": "examinadora: morte t1 nao reproduzida no replay (folga minima do caminho real 0.9, cerebro atual 0.8): guardada so como teste de regressao"}
+{"at": "2026-12-08T23:59:23", "msg": "examinadora: parada p1: Ficou 16s sem sair do lugar (presa na parede, escondida na zona segura ou indo e voltando)."}
+{"at": "2026-12-08T23:59:23", "msg": "jogadora PAUSADA: esperando a examinadora terminar a morte 00001"}
+{"at": "2026-12-08T23:59:23", "msg": "morte 00002 salva como cenario (examinadora ocupada)"}
+{"at": "2026-12-09T00:13:30", "msg": "examinadora: olheiro confirma inimigo gigante de verdade (r~3.35); visao nao sera mudada"}
+{"at": "2026-12-09T00:13:30", "msg": "examinadora: morte impossivel descartada - impossivel no replay: comeca_dentro_do_inimigo, sem_saida_desde_o_inicio (folga inicial -2.32, maior inimigo perto r=3.35, direcoes que escapam 0/9)"}
+{"at": "2026-12-09T00:13:30", "msg": "examinadora: morte n nao reproduzida no replay (folga minima do caminho real 8.18, cerebro atual 0.8): guardada so como teste de regressao"}
+{"at": "2026-12-09T00:13:31", "msg": "olheiro: assistindo 8 quadros com qwen2.5vl:7b..."}
+{"at": "2026-12-09T00:13:31", "msg": "olheiro (0.0s): bola preta veio de baixo | erro: desviou_tarde"}
+{"at": "2026-12-09T00:13:31", "msg": "vision v1 -> v2 (teste): x"}
+{"at": "2026-12-09T00:13:31", "msg": "ROLLBACK vision v2 -> v3 (conteudo da v1): teste"}
+{"at": "2026-12-09T00:13:32", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-09T00:13:32", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-09T00:13:32", "msg": "teste v5.5: isto nao pode ir para o painel"}
+{"at": "2026-12-09T00:13:32", "msg": "olheiro: assistindo 8 quadros com qwen2.5vl:7b..."}
+{"at": "2026-12-09T00:13:32", "msg": "olheiro: o Ollama recusou o pedido (HTTP 400: invalid image input)"}
+{"at": "2026-12-09T00:13:32", "msg": "olheiro: assistindo 4 quadros com qwen2.5vl:7b... (tentativa 2)"}
+{"at": "2026-12-09T00:13:32", "msg": "olheiro: o Ollama recusou o pedido (HTTP 400: invalid image input)"}
+{"at": "2026-12-09T00:13:32", "msg": "olheiro: assistindo 4 quadros com qwen2.5vl:7b... (tentativa 3)"}
+{"at": "2026-12-09T00:13:32", "msg": "olheiro (0.0s): bateu numa bola cinza | erro: desviou_tarde"}
+{"at": "2026-12-09T00:13:32", "msg": "examinadora: morte t1 nao reproduzida no replay (folga minima do caminho real 0.9, cerebro atual 0.8): guardada so como teste de regressao"}
+{"at": "2026-12-09T00:13:32", "msg": "examinadora: parada p1: Ficou 16s sem sair do lugar (presa na parede, escondida na zona segura ou indo e voltando)."}
+{"at": "2026-12-09T00:13:33", "msg": "jogadora PAUSADA: esperando a examinadora terminar a morte 00001"}
+{"at": "2026-12-09T00:13:33", "msg": "morte 00002 salva como cenario (examinadora ocupada)"}
+{"at": "2026-12-09T00:14:06", "msg": "examinadora: olheiro confirma inimigo gigante de verdade (r~3.35); visao nao sera mudada"}
+{"at": "2026-12-09T00:14:06", "msg": "examinadora: morte impossivel descartada - impossivel no replay: comeca_dentro_do_inimigo, sem_saida_desde_o_inicio (folga inicial -2.32, maior inimigo perto r=3.35, direcoes que escapam 0/9)"}
+{"at": "2026-12-09T00:14:06", "msg": "examinadora: morte n nao reproduzida no replay (folga minima do caminho real 8.18, cerebro atual 0.8): guardada so como teste de regressao"}
+{"at": "2026-12-09T00:14:06", "msg": "olheiro: assistindo 8 quadros com qwen2.5vl:7b..."}
+{"at": "2026-12-09T00:14:06", "msg": "olheiro (0.0s): bola preta veio de baixo | erro: desviou_tarde"}
+{"at": "2026-12-09T00:14:06", "msg": "vision v1 -> v2 (teste): x"}
+{"at": "2026-12-09T00:14:06", "msg": "ROLLBACK vision v2 -> v3 (conteudo da v1): teste"}
+{"at": "2026-12-09T00:14:07", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-09T00:14:07", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-09T00:14:07", "msg": "teste v5.5: isto nao pode ir para o painel"}
+{"at": "2026-12-09T00:14:08", "msg": "olheiro: assistindo 8 quadros com qwen2.5vl:7b..."}
+{"at": "2026-12-09T00:14:08", "msg": "olheiro: o Ollama recusou o pedido (HTTP 400: invalid image input)"}
+{"at": "2026-12-09T00:14:08", "msg": "olheiro: assistindo 4 quadros com qwen2.5vl:7b... (tentativa 2)"}
+{"at": "2026-12-09T00:14:08", "msg": "olheiro: o Ollama recusou o pedido (HTTP 400: invalid image input)"}
+{"at": "2026-12-09T00:14:08", "msg": "olheiro: assistindo 4 quadros com qwen2.5vl:7b... (tentativa 3)"}
+{"at": "2026-12-09T00:14:08", "msg": "olheiro (0.0s): bateu numa bola cinza | erro: desviou_tarde"}
+{"at": "2026-12-09T00:14:08", "msg": "examinadora: morte t1 nao reproduzida no replay (folga minima do caminho real 0.9, cerebro atual 0.8): guardada so como teste de regressao"}
+{"at": "2026-12-09T00:14:08", "msg": "examinadora: parada p1: Ficou 16s sem sair do lugar (presa na parede, escondida na zona segura ou indo e voltando)."}
+{"at": "2026-12-09T00:14:09", "msg": "jogadora PAUSADA: esperando a examinadora terminar a morte 00001"}
+{"at": "2026-12-09T00:14:09", "msg": "morte 00002 salva como cenario (examinadora ocupada)"}
+{"at": "2026-12-09T00:14:09", "msg": "chat: voce disse: segunda"}
+{"at": "2026-12-09T00:14:09", "msg": "chat: voce disse: oi"}
+{"at": "2026-12-09T00:14:09", "msg": "chat: voce disse: deixa ela desviar mais cedo"}
+{"at": "2026-12-09T00:14:09", "msg": "chat: testando no replay (0 cenarios): hardMargin 0.33->0.36"}
+{"at": "2026-12-09T00:14:10", "msg": "chat: voce disse: por que ela esta morrendo?"}
+{"at": "2026-12-09T00:14:10", "msg": "chat: voce disse: faz ela pular"}
+{"at": "2026-12-09T00:14:10", "msg": "chat: pedido rejeitado pelo juiz (cerebro: 'naoExiste' nao pode ser ajustado (permitidos: hardMargin, softRange, softWeight, goalWeight, edgeWeight, edgeRange, reversePenalty, switchPenalty, aggression, t1, t2, visionRadiusPadding, fastEnemyPad, wallRepelWeight, wallRepelRange))"}

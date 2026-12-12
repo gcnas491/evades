@@ -1,0 +1,5 @@
+{"at": "2026-12-11T15:45:55", "tipo": "selecao", "de": "J1", "mudancas": {"r_morte": 4.008606, "r_perigo": 0.047834}, "motivo": "nasceu da J1"}
+{"at": "2026-12-11T16:00:20", "tipo": "selecao", "de": "J1", "mudancas": {"r_parada": 0.5, "r_morte": 4.5}, "motivo": "rodada 2: J2 fez 10.03 pontos, J1 fez 14.3"}
+{"at": "2026-12-11T16:34:34", "tipo": "selecao", "de": "J1", "mudancas": {"r_morte": 4.5, "r_parada": 1.5}, "motivo": "rodada 4: J2 fez 21.41 pontos, J1 fez 26.21"}
+{"at": "2026-12-11T16:48:08", "tipo": "selecao", "de": "J3", "mudancas": {"r_avanco": 0.16, "r_morte": 2.5}, "motivo": "rodada 5: J2 fez 20.98 pontos, J3 fez 33.46"}
+{"at": "2026-12-11T17:13:47", "tipo": "selecao", "de": "J1", "mudancas": {"taxa_aprendizado": 0.0005, "r_parada": 0.5}, "motivo": "rodada 6: J2 fez 14.76 pontos, J1 fez 40.05"}

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evades - Laboratorio v8.1 (Jogadoras)</title>
+<style>
+  :root{--bg:#0f1312;--surface:#1a2120;--fg:#f0f4f2;--line:#2b3734;--muted:#9fb1a9}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+  header{padding:8px 14px;background:var(--surface);border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  h1{margin:0;font-size:16px}
+  header button,.side button{background:#283732;color:#fff;border:0;border-radius:5px;padding:5px 10px;cursor:pointer;font:inherit}
+  header button.pri{background:#2f6fe0}
+  #st{margin-left:auto;color:var(--muted)}
+  main{display:grid;grid-template-columns:1fr 330px;flex:1;min-height:0}
+  #jogos{display:grid;gap:4px;padding:4px;min-height:0;min-width:0;background:#000}
+  #jogos.foco .tile.grande{grid-column:1}
+  .tile{position:relative;min-height:0;min-width:0;border:2px solid #222;border-radius:6px;overflow:hidden;background:#000}
+  .tile iframe{width:100%;height:100%;border:0;display:block;background:#000}
+  .tag{position:absolute;left:6px;top:6px;z-index:2;padding:3px 8px;border-radius:5px;font-weight:700;font-size:12px;background:#000a;pointer-events:none;display:flex;gap:6px;align-items:center}
+  .tile .zoom{position:absolute;right:6px;top:6px;z-index:2;background:#000a;color:#fff;border:0;border-radius:5px;padding:3px 7px;cursor:pointer}
+  .side{border-left:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;min-height:0;overflow-y:auto;padding:10px;gap:10px}
+  .box{background:#121816;border:1px solid var(--line);border-radius:8px;padding:8px}
+  .box h2{margin:0 0 6px;font-size:13px;color:#cfe}
+  .muted{color:var(--muted);font-size:12px}
+  canvas#juntas{width:100%;display:block;background:#f6f6f6;border-radius:6px}
+  .j{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line)}
+  .j:last-child{border-bottom:0}
+  .dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+  .num{font-variant-numeric:tabular-nums}
+  .ok{color:#5fd38d}.bad{color:#ff7b72}
+</style>
+</head>
+<body>
+<header>
+  <h1>Laboratório v8.1 · <span id="nj">?</span> Jogadoras</h1>
+  <button class="pri" id="rel" type="button" title="Abre o relatório completo numa janela separada (assim os jogos continuam rodando)">Relatório completo ↗</button>
+  <button id="lay" type="button">Modo foco</button>
+  <button id="a1" type="button" title="Leva todas para a Área 1 do Central Core (não conta como morte)">⟲ Todas para a Área 1</button>
+  <span class="muted">Clique num jogo para ele receber o teclado · <b>Q</b> você ensina essa Jogadora · <b>Home</b> Área 1 · <b>F2</b> liga/desliga</span>
+  <div id="st">Conectando...</div>
+</header>
+<main>
+  <section id="jogos" class="grade"></section>
+  <aside class="side">
+    <div class="box">
+      <h2>Todas juntas <span class="muted">— só para você ver</span></h2>
+      <canvas id="juntas" width="600" height="260"></canvas>
+      <div class="muted" style="margin-top:4px">Cada Jogadora joga um jogo separado e não vê as outras. Aqui as posições delas são desenhadas na mesma área, como numa corrida.</div>
+    </div>
+    <div class="box"><h2>Placar da rodada <span class="muted" id="rod"></span></h2><div id="cards"></div></div>
+    <div class="box"><h2>Recorde e Escola</h2><div id="rec" class="muted">Ainda nenhuma vida atravessou uma área inteira.</div></div>
+    <div class="box"><h2>Última seleção</h2><div id="ult" class="muted">Ainda nenhuma. A primeira acontece quando todas tiverem jogado o número de vidas da rodada.</div></div>
+  </aside>
+</main>
+<script>
+const e=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const FN={imitacao:'imitação',dagger:'dagger',reforco:'reforço'};
+let POP=null, CORES=['#ff5c7a','#4ea1ff','#5fd38d','#ffb84e'], FOCO=0;
+const POS={}, TRILHA={};
+const jogos=document.getElementById('jogos');
+function montar(p){
+  const port=location.port||'8766';
+  CORES=p.cores||CORES;
+  jogos.innerHTML='';
+  for(let i=0;i<p.n;i++){
+    const h=(p.hosts&&p.hosts[i])||'127.0.0.1';
+    const t=document.createElement('div');t.className='tile'+(i===FOCO?' grande':'');t.dataset.i=i;t.style.borderColor=CORES[i];
+    t.innerHTML=`<div class="tag" style="color:${CORES[i]}">J${i+1}<span class="muted" id="tg${i}"></span></div><button class="zoom" title="Deixar esta Jogadora grande (modo foco)">⤢</button>`+
+      `<iframe id="f${i}" src="http://${h}:${port}/jogo/index.html?train=1&w=${i}" title="Jogadora J${i+1}"></iframe>`;
+    t.querySelector('.zoom').onclick=()=>{FOCO=i;jogos.className='foco';ordenar();lay.textContent='Modo grade';};
+    jogos.appendChild(t);
+  }
+  ordenar();
+}
+/* v8.1: a grade se ajusta ao numero de Jogadoras (ate 10) */
+function grade(){
+  const n=POP?POP.n:4;
+  if(jogos.className==='foco'){
+    const r=Math.max(1,Math.min(n-1,5)), c=Math.ceil((n-1)/r)||1;
+    jogos.style.gridTemplateColumns=(3*c)+'fr '+Array(c).fill('1fr').join(' ');jogos.style.gridTemplateRows=`repeat(${r},1fr)`;
+    const g=jogos.querySelector('.grande');if(g)g.style.gridRow=`1 / span ${r}`;
+  }else{
+    const c=Math.ceil(Math.sqrt(n)), r=Math.ceil(n/c);
+    jogos.style.gridTemplateColumns=`repeat(${c},1fr)`;jogos.style.gridTemplateRows=`repeat(${r},1fr)`;
+    [...jogos.children].forEach(t=>t.style.gridRow='');
+  }
+}
+function ordenar(){[...jogos.children].forEach(t=>{const i=+t.dataset.i;t.classList.toggle('grande',i===FOCO);t.style.order=i===FOCO?0:1+i;});grade();}
+lay.onclick=()=>{const f=jogos.className==='grade';jogos.className=f?'foco':'grade';lay.textContent=f?'Modo grade':'Modo foco';ordenar();};
+rel.onclick=()=>window.open('/painel','relatorio_v8','width=1250,height=900');
+a1.onclick=()=>{for(let i=0;i<(POP?POP.n:4);i++){const f=document.getElementById('f'+i);if(f&&f.contentWindow)f.contentWindow.postMessage({tipo:'evades-cmd',cmd:'area1'},'*');}};
+window.addEventListener('message',ev=>{const d=ev.data;if(!d||d.tipo!=='evades-pos')return;const i=+d.w;if(!(i>=0))return;
+  const old=POS[i];POS[i]={...d,at:performance.now()};
+  if(!TRILHA[i]||!old||old.area!==d.area||old.world!==d.world)TRILHA[i]=[];
+  if(d.fx!=null){TRILHA[i].push([d.fx,d.fy]);if(TRILHA[i].length>60)TRILHA[i].shift();}
+  const tg=document.getElementById('tg'+i);
+  if(tg)tg.textContent=' · área '+((d.area|0)+1)+' · '+(d.aliveMs/1000).toFixed(0)+'s'+(d.human?' · VOCÊ':'')+(d.paused?' · pausada':'')+(d.spd?' · vel '+d.spd[0]+' regen '+d.spd[1]:'');
+});
+/* desenho "as 4 juntas": uma faixa por área ocupada; todas na mesma área = sobrepostas (como os carros do vídeo) */
+function desenhar(){
+  const c=juntas,x=c.getContext('2d'),W=c.width,H=c.height;x.clearRect(0,0,W,H);
+  const vivos=Object.entries(POS).filter(([i,p])=>performance.now()-p.at<3000&&p.fx!=null);
+  if(!vivos.length){x.fillStyle='#777';x.font='14px system-ui';x.fillText('Esperando as Jogadoras...',16,30);return requestAnimationFrame(desenhar);}
+  const chave=p=>p.world+'|'+p.area;
+  const faixas=[...new Map(vivos.map(([i,p])=>[chave(p),p])).values()].sort((a,b)=>b.area-a.area);
+  const fh=Math.min(110,(H-8)/faixas.length);
+  faixas.forEach((F,k)=>{
+    const y0=4+k*fh, ratio=Math.max(0.08,Math.min(0.6,(F.ah||15)/(F.aw||100))), bh=Math.min(fh-18,(W-16)*ratio), bw=W-16, y1=y0+14;
+    x.fillStyle='#fff';x.fillRect(8,y1,bw,bh);x.strokeStyle='#bbb';x.strokeRect(8,y1,bw,bh);
+    x.fillStyle='#c9c9c9';x.fillRect(8,y1,Math.max(4,bw*0.06),bh);x.fillStyle='#f5e27a';x.fillRect(8+bw-Math.max(4,bw*0.03),y1,Math.max(4,bw*0.03),bh);
+    x.fillStyle='#333';x.font='bold 11px system-ui';x.fillText((F.world||'Área')+' · área '+((F.area|0)+1),8,y0+10);
+    vivos.filter(([i,p])=>chave(p)===chave(F)).forEach(([i,p])=>{
+      const col=CORES[i]||'#888',T=TRILHA[i]||[];
+      x.globalAlpha=0.35;x.strokeStyle=col;x.lineWidth=2;x.beginPath();
+      T.forEach(([fx,fy],n)=>{const px=8+fx*bw,py=y1+fy*bh;n?x.lineTo(px,py):x.moveTo(px,py);});x.stroke();x.globalAlpha=1;
+      const px=8+p.fx*bw,py=y1+p.fy*bh;
+      x.shadowColor=col;x.shadowBlur=10;x.fillStyle=col;x.globalAlpha=0.85;x.beginPath();x.arc(px,py,6,0,7);x.fill();x.globalAlpha=1;x.shadowBlur=0;
+      x.strokeStyle='#000';x.lineWidth=1;x.stroke();
+      x.fillStyle='#111';x.font='bold 10px system-ui';x.fillText('J'+(+i+1)+(p.human?'★':''),px+8,py-6);
+    });
+  });
+  requestAnimationFrame(desenhar);
+}
+requestAnimationFrame(desenhar);
+async function load(){
+  try{
+    const p=await (await fetch('/api/pop')).json();
+    const novo=!POP||POP.n!==p.n||JSON.stringify(POP.hosts)!==JSON.stringify(p.hosts);
+    POP=p;nj.textContent=p.n;
+    if(novo)montar(p);
+    rod.textContent='· rodada '+(p.rodada+1)+' · '+(p.selecionando?'selecionando...':'faltam '+p.faltam+' vidas');
+    cards.innerHTML=p.jogadoras.map(j=>{const r=j.rodada;return `<div class="j"><span class="dot" style="background:${j.cor}"></span>
+      <div><b>${e(j.nome)}</b> ${j.lider?'👑':''} <span class="muted">${e(FN[j.fase]||j.fase)} · pesos v${e(j.versao)} · geração ${e(j.geracao)}${j.conectada?'':' · <span class="bad">sem sinal</span>'}</span><br>
+      <span class="muted num">${r.vidas} vidas · mediana ${r.mediana_s}s · atravessa ${r.cruzou_media} áreas/vida · recorde ${j.recorde_areas}</span></div>
+      <div class="num" style="font-size:16px;font-weight:700">${r.pontos}</div></div>`;}).join('')+
+      (p.campea?`<div class="muted" style="margin-top:6px">Campeã: <b>${e(p.campea.jogadora)}</b> na rodada ${e(p.campea.rodada)} (${e(p.campea.pontos)} pontos)</div>`:'');
+    const u=p.ultima, mv=m=>Object.entries(m||{}).map(([k,v])=>k+'='+v).join(', ');
+    const cps=u&&(u.copias||(u.trocou?[{para:u.pior,de:u.melhor,mudancas:u.mudancas,por:u.por}]:[]));
+    if(u)ult.innerHTML=`Rodada ${e(u.rodada)}: campeã <b>${e(u.melhor)}</b>. `+(cps.length?cps.map(c=>`<b>${e(c.para)}</b> copiou a ${e(c.de)} e testa ${e(mv(c.mudancas))} <span class="muted">(${c.por==='examinadora'?'Examinadora':'sorteio'})</span>`).join('<br>'):'Ninguém copiado: a diferença foi pequena.');
+    const rc=p.recorde, es=p.escola||{};
+    rec.innerHTML=(rc?`Recorde: <b>${e(rc.jogadora)}</b> atravessou <b>${e(rc.areas)}</b> área(s) seguidas sem morrer${rc.de_area?' (a partir da área '+e(rc.de_area)+')':''}.`:'Ainda nenhuma vida atravessou uma área inteira.')+
+      `<br>Escola: ${e(es.total||0)} momentos de vidas que passaram de área (todas revisam). Suas jogadas: ${e(p.demos_total||0)}.`;
+    st.textContent=p.jogadoras.filter(j=>j.conectada).length+' de '+p.n+' conectadas';
+  }catch(_){st.textContent='Servidor desligado';}
+}
+load();setInterval(load,2500);
+</script>
+</body>
+</html>

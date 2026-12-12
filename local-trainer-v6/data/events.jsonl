@@ -1,0 +1,1 @@
+{"at": "2026-12-10T15:27:40", "msg": "vision v7 -> v8 (atualizar_para_v6_1): conserto: inimigos pretos eram tratados como parede (outsideLo 32 / outsideHi 68 -> outsideLo 38 / outsideHi 64)"}

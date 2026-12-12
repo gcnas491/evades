@@ -1,0 +1,9 @@
+# Regras do projeto Evades IA (para o Cline + modelo local)
+- A IA JOGADORA decide 100% por pixels. Nunca leia game, worlds, entities, posicoes reais ou colisoes da memoria.
+- Unicas leituras externas permitidas, e so no Observer do userscript: player.deathCounter e inMenu.
+- Porta 8765 = ponte Windows (nao mexer). Porta 8766 = servidor do laboratorio (examiner/server.py).
+- O que a Examinadora edita sozinha: player/brain.js (versao em "// @brain-version N", backup em backups/).
+- Ao editar brain.js manualmente: mantenha "return { OVERRIDES, plan };" no final e rode
+  `node tools/brain_tool.js check player/brain.js` e `python -m unittest discover tests`.
+- OVERRIDES so dentro de TRAINING_LIMITS (examiner/common.py e o userscript tem a mesma tabela).
+- Upgrades: Speed ate 17, Regen ate 3, depois habilidades 1 e 2 alternadas. Nunca ativar habilidades.

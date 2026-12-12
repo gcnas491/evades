@@ -1,0 +1,392 @@
+"""Cerebro NEURAL da IA JOGADORA (v7): estado, pesos, fases e aulas da Examinadora.
+
+A rede treina no navegador. Aqui o servidor:
+  - guarda os pesos (data/neural/atual.json) e versoes numeradas (data/neural/versoes/)
+  - registra cada vida (tempo vivo, fase, concordancia com o professor, recompensa)
+  - troca de fase sozinho: imitacao -> dagger -> reforco
+  - pede AULAS para a Examinadora (Qwen): ela le as estatisticas e ajusta os
+    hiperparametros e recompensas da rede; se a aula piorar a rede, desfaz.
+  - rollback para o melhor cerebro e reinicio da rede.
+"""
+import json, statistics, threading, time
+from pathlib import Path
+
+from common import DATA_DIR, log, now_iso, append_jsonl, read_jsonl
+
+NDIR = DATA_DIR / "neural"
+VDIR = NDIR / "versoes"
+WEIGHTS = NDIR / "atual.json"
+STATE_F = NDIR / "estado.json"
+CFG_F = NDIR / "cfg.json"
+LIVES_F = NDIR / "vidas.jsonl"
+LESSONS_F = NDIR / "aulas.jsonl"
+FASES = ("imitacao", "dagger", "reforco")
+
+# o que a Examinadora pode mexer, com limites seguros
+LIMITS = {
+    "taxa_aprendizado": (0.00005, 0.005), "lote": (16, 256), "treinar_a_cada": (1, 16), "passos_reforco": (8, 128),
+    "gamma": (0.9, 0.995), "entropia": (0.0, 0.05), "peso_valor": (0.1, 1.0), "peso_imitacao": (0.0, 1.0),
+    "temperatura": (0.3, 2.0), "exploracao": (0.0, 0.2), "mistura_professor": (0.0, 0.8), "seguranca": (0.0, 1.0),
+    "r_avanco": (0.0, 1.0), "r_sobreviver": (0.005, 0.1), "r_perigo": (0.0, 0.5), "r_morte": (0.5, 10.0), "r_parada": (0.0, 5.0),
+}
+INTS = {"lote", "treinar_a_cada", "passos_reforco"}
+# o que cada ajuste realmente muda em cada fase (o resto nao tem efeito nela)
+FASE_CHAVES = {
+    "imitacao": ("taxa_aprendizado", "lote", "treinar_a_cada"),
+    "dagger": ("taxa_aprendizado", "lote", "treinar_a_cada", "mistura_professor", "seguranca"),
+    "reforco": tuple(LIMITS),
+}
+FASE_EXPLICA = {
+    "imitacao": "Fase IMITACAO: o professor (cerebro antigo) joga e a rede so copia as teclas dele. Recompensas, entropia, "
+                "exploracao e temperatura NAO tem efeito nesta fase. So vale mexer na velocidade do aprendizado da copia.",
+    "dagger": "Fase DAGGER: a rede joga e o professor corrige cada decisao. Recompensas, entropia, exploracao e temperatura "
+              "NAO tem efeito nesta fase. Vale mexer na velocidade da copia, na ajuda do professor e na rede de seguranca.",
+    "reforco": "Fase REFORCO: a rede aprende pelas recompensas. Todos os ajustes valem.",
+}
+DEFAULT_CFG = {
+    "fase": "imitacao", "taxa_aprendizado": 0.001, "lote": 64, "treinar_a_cada": 4, "passos_reforco": 32,
+    "gamma": 0.97, "entropia": 0.01, "peso_valor": 0.5, "peso_imitacao": 0.3, "temperatura": 1.0, "exploracao": 0.02,
+    "mistura_professor": 0.15, "seguranca": 0.3, "r_avanco": 0.12, "r_sobreviver": 0.01, "r_perigo": 0.05,
+    "r_morte": 3.0, "r_parada": 1.0, "orcamento_ms": 5,
+}
+EXPLICA = {
+    "taxa_aprendizado": "tamanho do passo do aprendizado (alto = aprende rapido mas instavel)",
+    "lote": "exemplos por treino de imitacao", "treinar_a_cada": "treina a cada N decisoes",
+    "passos_reforco": "decisoes por atualizacao no reforco", "gamma": "o quanto ela pensa no futuro",
+    "entropia": "incentivo a experimentar acoes diferentes", "peso_valor": "peso do critico (previsao de recompensa)",
+    "peso_imitacao": "no reforco, o quanto ela ainda copia o professor", "temperatura": "aleatoriedade das escolhas no reforco",
+    "exploracao": "chance de acao aleatoria no reforco", "mistura_professor": "no dagger, chance do professor jogar no lugar dela",
+    "seguranca": "chance do professor salvar quando ela vai bater num inimigo", "r_avanco": "premio por avancar",
+    "r_sobreviver": "premio por segundo vivo", "r_perigo": "castigo por ficar perto de inimigos",
+    "r_morte": "castigo por morrer", "r_parada": "castigo por ficar parada",
+}
+
+def _median(xs):
+    return statistics.median(xs) if xs else 0.0
+
+def clamp_cfg(changes):
+    out = {}
+    for k, v in (changes or {}).items():
+        if k not in LIMITS:
+            continue
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            continue
+        lo, hi = LIMITS[k]
+        v = min(hi, max(lo, v))
+        out[k] = int(round(v)) if k in INTS else round(v, 6)
+    return out
+
+def _read(path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+def _write(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+class Neural:
+    def __init__(self, cfg, ask=None):
+        """cfg: config.json; ask(messages) -> texto JSON da Examinadora (None = sem Ollama)."""
+        self.cfg = cfg
+        self.ask = ask
+        self.lock = threading.RLock()
+        self.busy = False
+        NDIR.mkdir(parents=True, exist_ok=True)
+        VDIR.mkdir(parents=True, exist_ok=True)
+        st = _read(STATE_F, {})
+        self.st = {"epoch": 0, "version": 0, "fase_auto": True, "melhor": None, "last_version_at": 0,
+                   "aula_pendente": None, "vidas_desde_aula": 0, "ultimo_treino": None, "amostras": 0, **st}
+        c = _read(CFG_F, {})
+        self.tcfg = {**DEFAULT_CFG, **{k: v for k, v in c.get("cfg", {}).items() if k in DEFAULT_CFG}}
+        if self.tcfg.get("fase") not in FASES:
+            self.tcfg["fase"] = "imitacao"
+        for k, (lo, hi) in LIMITS.items():          # valor fora dos limites (ex.: aula antiga) volta ao padrao
+            try:
+                if not lo <= float(self.tcfg[k]) <= hi:
+                    self.tcfg[k] = DEFAULT_CFG[k]
+            except (TypeError, ValueError):
+                self.tcfg[k] = DEFAULT_CFG[k]
+        self.cfg_version = int(c.get("version", 0))
+        self.lives = read_jsonl(LIVES_F, last=400)
+
+    # ---------- persistencia ----------
+    def _save_state(self):
+        _write(STATE_F, self.st)
+
+    def _save_cfg(self):
+        self.cfg_version += 1
+        _write(CFG_F, {"version": self.cfg_version, "cfg": self.tcfg})
+
+    def c(self, k, d):
+        return self.cfg.get(k, d)
+
+    # ---------- API para o navegador ----------
+    def get(self):
+        with self.lock:
+            w = _read(WEIGHTS, None) if WEIGHTS.exists() else None
+            return {"epoch": self.st["epoch"], "version": self.st["version"], "cfg": self.tcfg,
+                    "cfg_version": self.cfg_version, "weights": w}
+
+    def sync(self):
+        return {"epoch": self.st["epoch"], "version": self.st["version"], "cfg": self.tcfg, "cfg_version": self.cfg_version}
+
+    def save_weights(self, data):
+        with self.lock:
+            if int(data.get("epoch", -1)) != self.st["epoch"]:
+                return {"ok": False, "erro": "pesos de uma rede antiga (houve rollback/reinicio)", "epoch": self.st["epoch"]}
+            w = data.get("weights")
+            if not isinstance(w, dict) or "L1" not in w:
+                return {"ok": False, "erro": "pesos invalidos"}
+            _write(WEIGHTS, w)
+            if isinstance(data.get("stats"), dict):
+                self.st["ultimo_treino"] = data["stats"]
+                self.st["amostras"] = max(int(self.st.get("amostras", 0)), int(data["stats"].get("samples", 0) or 0))
+            if time.time() - self.st.get("last_version_at", 0) >= float(self.c("neural_versao_s", 120)):
+                self.st["version"] += 1
+                self.st["last_version_at"] = time.time()
+                _write(VDIR / f"v{self.st['version']:04d}.json", w)
+                self._prune_versions()
+            self._save_state()
+            return {"ok": True, "version": self.st["version"]}
+
+    def _prune_versions(self):
+        keep = int(self.c("neural_versoes_guardar", 60))
+        best = (self.st.get("melhor") or {}).get("version")
+        files = sorted(VDIR.glob("v*.json"))
+        for f in files[:-keep]:
+            if best is None or f.name != f"v{best:04d}.json":
+                f.unlink(missing_ok=True)
+
+    # ---------- vidas ----------
+    def record_life(self, nd, kind, alive_ms, still_ms=0):
+        """nd = dados que a rede mandou junto com a morte/parada (pode ser None)."""
+        if not isinstance(nd, dict):
+            return None
+        with self.lock:
+            life = {"at": now_iso(), "kind": kind, "fase": nd.get("fase") or self.tcfg["fase"],
+                    "alive_s": round(max(0, int(alive_ms or 0) - int(still_ms or 0)) / 1000, 2),
+                    "agree": nd.get("agree"), "netActs": nd.get("netActs"), "ticks": nd.get("ticks"),
+                    "overrides": nd.get("overrides"), "reward": nd.get("reward"), "progress": nd.get("progress"),
+                    "version": self.st["version"], "aula": self.st.get("aula_pendente", {}) and self.st["aula_pendente"].get("id")}
+            if int(nd.get("epoch", self.st["epoch"])) != self.st["epoch"]:
+                return None
+            self.lives.append(life); self.lives = self.lives[-400:]
+            append_jsonl(LIVES_F, life)
+            self.st["amostras"] = max(int(self.st.get("amostras", 0)), int(nd.get("samples", 0) or 0))
+            for k in ("updates", "lossBC", "lossV", "entropy", "samples", "buffer"):
+                if k in nd:
+                    self.st.setdefault("ultimo_treino", {}) 
+                    self.st["ultimo_treino"] = {**(self.st["ultimo_treino"] or {}), k: nd[k]}
+            self.st["vidas_desde_aula"] = int(self.st.get("vidas_desde_aula", 0)) + 1
+            self._update_best(life)
+            self._auto_phase()
+            self._check_lesson()
+            self._save_state()
+            return life
+
+    def _phase_lives(self, fase, n=None):
+        xs = [l for l in self.lives if l.get("fase") == fase]
+        return xs[-n:] if n else xs
+
+    def teacher_median(self):
+        # so mortes: numa parada o tempo "se mexendo" e quase zero e derrubaria a referencia
+        return _median([l["alive_s"] for l in self._phase_lives("imitacao") if l["kind"] == "morte"][-20:])
+
+    def _update_best(self, life):
+        if life["fase"] == "imitacao":
+            return
+        recent = [l["alive_s"] for l in self.lives[-10:] if l["fase"] != "imitacao" and l.get("version") == self.st["version"]]
+        if len(recent) < 5:
+            return
+        m = _median(recent)
+        best = self.st.get("melhor")
+        if not best or m > best["mediana_s"]:
+            if not (VDIR / f"v{self.st['version']:04d}.json").exists() and WEIGHTS.exists():
+                _write(VDIR / f"v{self.st['version']:04d}.json", _read(WEIGHTS, {}))
+            self.st["melhor"] = {"version": self.st["version"], "mediana_s": round(m, 2), "fase": life["fase"], "at": now_iso()}
+
+    def _auto_phase(self):
+        if not self.st.get("fase_auto", True):
+            return
+        fase = self.tcfg["fase"]
+        if fase == "imitacao":
+            im = self._phase_lives("imitacao", int(self.c("neural_vidas_dagger", 10)))
+            conc = _median([l.get("agree") or 0 for l in im])
+            if (self.st.get("amostras", 0) >= int(self.c("neural_min_amostras", 20000))
+                    and len(im) >= int(self.c("neural_vidas_dagger", 10)) and conc >= float(self.c("neural_conc_dagger", 0.8))):
+                self.set_phase("dagger", f"auto: {self.st['amostras']} exemplos e concordancia {conc:.0%} com o professor")
+        elif fase == "dagger":
+            dg = [l for l in self._phase_lives("dagger") if l["kind"] == "morte"][-10:]
+            tm = self.teacher_median()
+            if len(dg) >= 10 and tm > 0 and _median([l["alive_s"] for l in dg]) >= tm * float(self.c("neural_razao_reforco", 0.8)):
+                self.set_phase("reforco", f"auto: sozinha ja vive {_median([l['alive_s'] for l in dg]):.1f}s (professor {tm:.1f}s)")
+
+    def set_phase(self, fase, motivo="manual", auto=None):
+        if fase not in FASES:
+            raise ValueError("fase invalida: " + str(fase))
+        with self.lock:
+            if auto is not None:
+                self.st["fase_auto"] = bool(auto)
+            if self.tcfg["fase"] != fase:
+                self.tcfg["fase"] = fase
+                self.st["vidas_desde_aula"] = 0   # a primeira aula da fase nova espera algumas vidas dela
+                self._save_cfg()
+                log(f"rede neural: fase -> {fase} ({motivo})")
+                append_jsonl(LESSONS_F, {"at": now_iso(), "tipo": "fase", "fase": fase, "motivo": motivo})
+            self._save_state()
+            return self.tcfg["fase"]
+
+    # ---------- rollback / reinicio ----------
+    def rollback(self, version=None, motivo="manual"):
+        with self.lock:
+            if version is None:
+                best = self.st.get("melhor")
+                if not best:
+                    raise ValueError("ainda nao existe um melhor cerebro")
+                version = best["version"]
+            f = VDIR / f"v{int(version):04d}.json"
+            if not f.exists():
+                raise ValueError(f"versao v{version} nao existe mais")
+            _write(WEIGHTS, _read(f, {}))
+            self.st["epoch"] += 1
+            self.st["version"] = int(version)
+            self.st["last_version_at"] = time.time()
+            self._save_state()
+            log(f"rede neural: voltou para os pesos v{version} ({motivo})")
+            append_jsonl(LESSONS_F, {"at": now_iso(), "tipo": "rollback", "versao": int(version), "motivo": motivo})
+            return int(version)
+
+    def reset(self, motivo="manual"):
+        with self.lock:
+            WEIGHTS.unlink(missing_ok=True)
+            self.st.update({"epoch": self.st["epoch"] + 1, "version": 0, "melhor": None, "amostras": 0,
+                            "ultimo_treino": None, "aula_pendente": None, "vidas_desde_aula": 0, "fase_auto": True})
+            self.tcfg = dict(DEFAULT_CFG)
+            self._save_cfg()
+            self._save_state()
+            self.lives = []
+            LIVES_F.unlink(missing_ok=True)
+            log(f"rede neural reiniciada do zero ({motivo})")
+            append_jsonl(LESSONS_F, {"at": now_iso(), "tipo": "reset", "motivo": motivo})
+
+    # ---------- aulas da Examinadora ----------
+    def _check_lesson(self):
+        p = self.st.get("aula_pendente")
+        if p:
+            depois = [l["alive_s"] for l in self.lives if l.get("aula") == p["id"]]
+            if len(depois) >= int(self.c("neural_aula_avaliar", 6)):
+                m = _median(depois)
+                if p["antes_s"] > 0 and m < p["antes_s"] * 0.8:
+                    self.tcfg.update(p["cfg_antes"]); self._save_cfg()
+                    res = f"piorou ({p['antes_s']:.1f}s -> {m:.1f}s): aula desfeita"
+                else:
+                    res = f"aprovada ({p['antes_s']:.1f}s -> {m:.1f}s)"
+                log(f"aula {p['id']}: {res}")
+                append_jsonl(LESSONS_F, {"at": now_iso(), "tipo": "resultado", "id": p["id"], "resultado": res})
+                self.st["aula_pendente"] = None
+            return
+        if self.tcfg["fase"] != "imitacao" and self.st["vidas_desde_aula"] >= int(self.c("neural_aula_a_cada", 10)):
+            self.start_lesson()
+
+    def summary(self):
+        recent = self.lives[-30:]
+        by = {}
+        for f in FASES:
+            xs = [l["alive_s"] for l in recent if l["fase"] == f]
+            if xs:
+                by[f] = {"vidas": len(xs), "mediana_s": round(_median(xs), 1)}
+        return {
+            "fase": self.tcfg["fase"], "versao_pesos": self.st["version"], "exemplos": self.st.get("amostras", 0),
+            "por_fase_ultimas_30": by, "professor_mediana_s": round(self.teacher_median(), 1),
+            "ultimas_vidas": [{k: l.get(k) for k in ("fase", "kind", "alive_s", "agree", "overrides", "reward", "progress")} for l in recent[-10:]],
+            "treino": self.st.get("ultimo_treino"), "melhor": self.st.get("melhor"),
+            "paradas_recentes": sum(1 for l in recent if l["kind"] == "parada"),
+        }
+
+    def start_lesson(self, pedido=None, sync=False):
+        with self.lock:
+            if self.busy:
+                return {"ok": False, "erro": "a Examinadora ja esta dando uma aula"}
+            self.busy = True
+            self.st["vidas_desde_aula"] = 0
+        if sync:
+            return self._lesson(pedido)
+        threading.Thread(target=self._lesson, args=(pedido,), daemon=True).start()
+        return {"ok": True, "aviso": "aula comecou"}
+
+    def _lesson(self, pedido):
+        try:
+            resumo = self.summary()
+            fase = self.tcfg["fase"]
+            chaves = FASE_CHAVES.get(fase, tuple(LIMITS))
+            atual = {k: self.tcfg[k] for k in chaves}
+            sistema = ("Voce e a EXAMINADORA, professora de uma rede neural pequena que aprende a jogar um bullet hell (Evades). "
+                       "Voce NAO joga e NAO controla o jogo: voce ajusta como a rede aprende. "
+                       + FASE_EXPLICA.get(fase, "") + " "
+                       "Leia as estatisticas e decida no maximo 4 mudancas, SO nas chaves permitidas abaixo. Se nada precisa mudar, mande mudancas vazio. "
+                       "Atencao: r_morte e r_parada sao CASTIGOS (valor maior = ela evita mais morrer/ficar parada); r_avanco e r_sobreviver sao PREMIOS. "
+                       "Sinais: morrendo muito perto de inimigos -> mais r_perigo/r_morte ou seguranca; parada muito -> mais r_avanco/r_parada; "
+                       "erro/entropia instaveis -> menor taxa_aprendizado; sem progresso no reforco -> mais peso_imitacao ou exploracao. "
+                       "Responda SO JSON: {\"analise\": \"...em portugues, curto\", \"mudancas\": {\"chave\": valor}}. "
+                       "Chaves permitidas (min, max): " + json.dumps({k: [LIMITS[k][0], LIMITS[k][1], EXPLICA[k]] for k in chaves}, ensure_ascii=False))
+            user = {"estatisticas": resumo, "configuracao_atual": atual}
+            if pedido:
+                user["pedido_do_dono"] = pedido
+            msgs = [{"role": "system", "content": sistema}, {"role": "user", "content": json.dumps(user, ensure_ascii=False)}]
+            if not self.ask:
+                raise RuntimeError("Examinadora (Ollama) indisponivel")
+            txt = self.ask(msgs)
+            try:
+                rep = json.loads(txt)
+            except Exception:
+                import re
+                m = re.search(r"\{.*\}", txt or "", re.S)
+                rep = json.loads(m.group(0)) if m else {}
+            ch = {k: v for k, v in clamp_cfg(rep.get("mudancas") or {}).items() if k in chaves}
+            ch = dict(list({k: v for k, v in ch.items() if self.tcfg.get(k) != v}.items())[:4])
+            with self.lock:
+                antes = {k: self.tcfg[k] for k in ch}
+                aid = len([1 for x in read_jsonl(LESSONS_F) if x.get("tipo") == "aula"]) + 1
+                recent = [l["alive_s"] for l in self.lives[-10:] if l["fase"] == self.tcfg["fase"]]
+                if ch:
+                    self.tcfg.update(ch); self._save_cfg()
+                    self.st["aula_pendente"] = {"id": aid, "cfg_antes": antes, "antes_s": round(_median(recent), 2)}
+                    self._save_state()
+                item = {"at": now_iso(), "tipo": "aula", "id": aid, "fase": self.tcfg["fase"], "pedido": pedido,
+                        "analise": str(rep.get("analise") or "")[:600], "mudancas": {k: [antes[k], ch[k]] for k in ch}}
+                append_jsonl(LESSONS_F, item)
+            log(f"aula {aid}: " + (", ".join(f"{k} {antes[k]}->{ch[k]}" for k in ch) or "sem mudancas") + " | " + item["analise"][:120])
+            return {"ok": True, **item}
+        except Exception as e:
+            log(f"aula falhou: {e}")
+            append_jsonl(LESSONS_F, {"at": now_iso(), "tipo": "erro", "erro": str(e)[:300]})
+            return {"ok": False, "erro": str(e)}
+        finally:
+            self.busy = False
+
+    # ---------- painel ----------
+    def stats(self):
+        with self.lock:
+            fase = self.tcfg["fase"]
+            cur = [l["alive_s"] for l in self.lives if l["fase"] == fase and l["kind"] == "morte"][-10:]
+            par = [l for l in self.lives[-30:] if l["fase"] == fase]
+            last = self.lives[-1] if self.lives else None
+            return {
+                "fase": fase, "fase_auto": self.st.get("fase_auto", True), "versao": self.st["version"], "epoch": self.st["epoch"],
+                "vidas": len(self.lives), "amostras": self.st.get("amostras", 0),
+                "mediana_10_s": round(_median(cur), 1), "professor_mediana_s": round(self.teacher_median(), 1),
+                "concordancia": last.get("agree") if last else None,
+                "paradas_30": sum(1 for l in par if l["kind"] == "parada"), "vidas_fase_30": len(par), "melhor": self.st.get("melhor"),
+                "ultimo_treino": self.st.get("ultimo_treino"), "aula_ocupada": self.busy,
+                "aula_pendente": self.st.get("aula_pendente"), "vidas_desde_aula": self.st.get("vidas_desde_aula", 0),
+                "aula_a_cada": int(self.c("neural_aula_a_cada", 10)), "cfg": self.tcfg,
+                "grafico": [{"s": l["alive_s"], "f": l["fase"]} for l in self.lives[-120:]],
+                "aulas": [x for x in read_jsonl(LESSONS_F, last=40)][::-1][:15],
+                "versoes": [int(f.stem[1:]) for f in sorted(VDIR.glob("v*.json"))][-30:],
+            }

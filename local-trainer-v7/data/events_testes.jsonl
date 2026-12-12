@@ -1,0 +1,41 @@
+{"at": "2026-12-10T15:47:56", "msg": "examinadora: olheiro confirma inimigo gigante de verdade (r~3.35); visao nao sera mudada"}
+{"at": "2026-12-10T15:47:56", "msg": "examinadora: morte impossivel descartada - impossivel no replay: comeca_dentro_do_inimigo, sem_saida_desde_o_inicio (folga inicial -2.32, maior inimigo perto r=3.35, direcoes que escapam 0/9)"}
+{"at": "2026-12-10T15:47:56", "msg": "examinadora: morte n nao reproduzida no replay (folga minima do caminho real 8.18, cerebro atual 0.8): guardada so como teste de regressao"}
+{"at": "2026-12-10T15:47:56", "msg": "olheiro: assistindo 8 quadros com qwen2.5vl:7b..."}
+{"at": "2026-12-10T15:47:56", "msg": "olheiro (0.0s): bola preta veio de baixo | erro: desviou_tarde"}
+{"at": "2026-12-10T15:47:56", "msg": "vision v1 -> v2 (teste): x"}
+{"at": "2026-12-10T15:47:56", "msg": "ROLLBACK vision v2 -> v3 (conteudo da v1): teste"}
+{"at": "2026-12-10T15:47:57", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-10T15:47:57", "msg": "examinadora: inimigo grande (r~3.6) sem o olheiro negar; visao nao sera mudada"}
+{"at": "2026-12-10T15:47:57", "msg": "teste v5.5: isto nao pode ir para o painel"}
+{"at": "2026-12-10T15:47:58", "msg": "olheiro: assistindo 8 quadros com qwen2.5vl:7b..."}
+{"at": "2026-12-10T15:47:58", "msg": "olheiro: o Ollama recusou o pedido (HTTP 400: invalid image input)"}
+{"at": "2026-12-10T15:47:58", "msg": "olheiro: assistindo 4 quadros com qwen2.5vl:7b... (tentativa 2)"}
+{"at": "2026-12-10T15:47:58", "msg": "olheiro: o Ollama recusou o pedido (HTTP 400: invalid image input)"}
+{"at": "2026-12-10T15:47:58", "msg": "olheiro: assistindo 4 quadros com qwen2.5vl:7b... (tentativa 3)"}
+{"at": "2026-12-10T15:47:58", "msg": "olheiro (0.0s): bateu numa bola cinza | erro: desviou_tarde"}
+{"at": "2026-12-10T15:47:58", "msg": "examinadora: morte t1 nao reproduzida no replay (folga minima do caminho real 0.9, cerebro atual 0.8): guardada so como teste de regressao"}
+{"at": "2026-12-10T15:47:58", "msg": "examinadora: parada p1: Ficou 16s sem sair do lugar (presa na parede, escondida na zona segura ou indo e voltando)."}
+{"at": "2026-12-10T15:47:59", "msg": "jogadora PAUSADA: esperando a examinadora terminar a morte 00001"}
+{"at": "2026-12-10T15:47:59", "msg": "morte 00002 salva como cenario (examinadora ocupada)"}
+{"at": "2026-12-10T15:47:59", "msg": "chat: voce disse: segunda"}
+{"at": "2026-12-10T15:47:59", "msg": "chat: voce disse: oi"}
+{"at": "2026-12-10T15:47:59", "msg": "chat: voce disse: deixa ela desviar mais cedo"}
+{"at": "2026-12-10T15:47:59", "msg": "chat: testando no replay (0 cenarios): hardMargin 0.33->0.36"}
+{"at": "2026-12-10T15:47:59", "msg": "chat: voce disse: por que ela esta morrendo?"}
+{"at": "2026-12-10T15:47:59", "msg": "chat: voce disse: faz ela pular"}
+{"at": "2026-12-10T15:47:59", "msg": "chat: pedido rejeitado pelo juiz (cerebro: 'naoExiste' nao pode ser ajustado (permitidos: hardMargin, softRange, softWeight, goalWeight, edgeWeight, edgeRange, reversePenalty, switchPenalty, aggression, t1, t2, visionRadiusPadding, fastEnemyPad, wallRepelWeight, wallRepelRange))"}
+{"at": "2026-12-10T15:47:59", "msg": "rede neural: fase -> reforco (manual)"}
+{"at": "2026-12-10T15:47:59", "msg": "aula 1: r_perigo 0.05->0.5, taxa_aprendizado 0.001->0.0005 | morre perto de inimigos"}
+{"at": "2026-12-10T15:47:59", "msg": "aula 1: piorou (10.0s -> 2.0s): aula desfeita"}
+{"at": "2026-12-10T15:47:59", "msg": "rede neural: fase -> dagger (manual)"}
+{"at": "2026-12-10T15:47:59", "msg": "aula falhou: Examinadora (Ollama) indisponivel"}
+{"at": "2026-12-10T15:47:59", "msg": "rede neural: fase -> dagger (auto: 500 exemplos e concordancia 90% com o professor)"}
+{"at": "2026-12-10T15:47:59", "msg": "aula falhou: pop from empty list"}
+{"at": "2026-12-10T15:47:59", "msg": "aula falhou: pop from empty list"}
+{"at": "2026-12-10T15:47:59", "msg": "rede neural: fase -> reforco (auto: sozinha ja vive 9.0s (professor 11.0s))"}
+{"at": "2026-12-10T15:47:59", "msg": "rede neural: fase -> reforco (manual)"}
+{"at": "2026-12-10T15:48:02", "msg": "rede neural: fase -> dagger (manual)"}
+{"at": "2026-12-10T15:48:02", "msg": "aula falhou: pop from empty list"}
+{"at": "2026-12-10T15:48:02", "msg": "rede neural: voltou para os pesos v1 (manual)"}
+{"at": "2026-12-10T15:48:02", "msg": "rede neural reiniciada do zero (manual)"}

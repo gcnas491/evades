@@ -1,0 +1,51 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Laboratorio Evades IA</title>
+<style>
+body{font:14px system-ui,sans-serif;background:#14161a;color:#e6e6e6;margin:0;padding:20px}
+h1{font-size:18px;margin:0 0 14px}h2{font-size:14px;margin:18px 0 8px;color:#9fb3c8}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.card{background:#1e2228;border-radius:8px;padding:12px}.big{font-size:22px;font-weight:600}
+.muted{color:#8a94a0;font-size:12px}.strip{display:flex;gap:6px;overflow-x:auto;margin:8px 0}.strip figure{margin:0;flex:0 0 auto}.strip img{width:190px;border-radius:5px;display:block}.strip figcaption{font-size:11px;color:#8a94a0;text-align:center}.olho{background:#252a32;border-radius:6px;padding:8px 10px;margin:6px 0}table{width:100%;border-collapse:collapse;background:#1e2228;border-radius:8px}
+td,th{padding:6px 8px;border-bottom:1px solid #2a2f37;text-align:left;vertical-align:top;font-size:13px}
+button{background:#3a6df0;color:#fff;border:0;border-radius:5px;padding:4px 9px;cursor:pointer}
+a{color:#7fb0ff}.ok{color:#5fd38d}.bad{color:#ff7b72}
+</style></head><body>
+<h1>Laboratorio Evades IA <span class="muted">— Jogadora + Examinadora</span></h1>
+<p><a href="/jogo/index.html?train=1" target="_blank">Abrir o jogo em modo treino</a></p>
+<div class="grid" id="cards"></div>
+<h2>Ultimo exame</h2><div class="card" id="exam">—</div>
+<h2>Versoes do cerebro</h2><table id="hist"></table>
+<h2>Backups (rollback)</h2><table id="bk"></table>
+<h2>Eventos</h2><table id="ev"></table>
+<script>
+const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function rb(m,v){if(!confirm('Voltar '+(m==='vision'?'a visao':'o cerebro')+' para o conteudo da v'+v+'?'))return;
+ const r=await fetch('/api/rollback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({module:m,version:v})});alert(JSON.stringify(await r.json()));load();}
+const ACT=['parada','→','↘','↓','↙','←','↖','↑','↗'];
+function clipHtml(e){const c=e.clip||[];if(!c.length)return '<div class="muted">sem video desta morte</div>';
+ return '<div class="strip">'+c.map(f=>`<figure><img loading="lazy" src="/clips/${esc(e.morte)}/${esc(f.file.slice(0,2))}.jpg"><figcaption>-${(f.antesMs/1000).toFixed(1)}s · tecla ${ACT[f.act]||'?'}</figcaption></figure>`).join('')+'</div>';}
+function olhoHtml(o){if(!o)return '<div class="muted">olheiro: sem descricao (modelo de visao desligado, sem video ou falhou)</div>';
+ return `<div class="olho"><b>Olheiro viu</b> <span class="muted">(${esc(o.segundos)}s)</span><br>${esc(o.o_que_aconteceu)}<br>
+ <span class="muted">Inimigo:</span> ${esc(o.inimigo_que_matou)} · <span class="muted">veio de:</span> ${esc(o.de_onde_veio)} · <span class="muted">erro:</span> ${esc(o.erro_da_jogadora)}<br>
+ <span class="muted">Devia ter:</span> ${esc(o.o_que_devia_ter_feito)}</div>`;}
+async function load(){
+ const s=await (await fetch('/api/status')).json();
+ const card=(t,v,m='')=>`<div class="card"><div class="muted">${t}</div><div class="big">${esc(v)}</div><div class="muted">${esc(m)}</div></div>`;
+ cards.innerHTML=card('Cerebro no servidor','v'+s.brain_version,'no navegador: v'+(s.client_brain??'?'))+
+  card('Visao no servidor','v'+s.vision_version,'no navegador: v'+(s.client_vision??'?'))+
+  card('Mortes',s.deaths,s.skipped+' so salvas como cenario')+
+  card('Jogadora',s.paused_for?'pausada':'jogando',s.paused_for?('esperando o exame da '+s.paused_for):'')+
+  card('Paradas punidas',s.stalls||0,'ficou sem sair do lugar')+
+  card('Examinadora',s.examiner_busy?'pensando...':'livre',s.model+(s.vision_model?' + olheiro '+s.vision_model:''))+
+  card('Em observacao',s.probation?((s.probation.module==='vision'?'visao ':'cerebro ')+'v'+s.probation.version):'—',s.probation?('compara com v'+s.probation.prev):'')+
+  card('Vivo agora',((s.alive_ms||0)/1000).toFixed(0)+'s','heartbeat '+(s.last_heartbeat||'—'))+
+  card('Auto-resets',s.auto_resets,'');
+ const e=s.last_exam;exam.innerHTML=e?`<b class="${e.ok?'ok':'bad'}">${e.ok?'Mudanca aplicada (v'+e.versao+', '+esc(e.fonte)+')':'Sem mudanca'}</b> · morte ${esc(e.morte)} · ${esc(e.segundos)}s<br>
+  ${clipHtml(e)}${olhoHtml(e.olheiro)}
+  <b>Causa:</b> ${esc(e.diagnostico?.causa)} — ${esc(e.diagnostico?.texto)}<br>${e.motivo?'<b>Motivo:</b> '+esc(e.motivo)+'<br>':''}${e.teste?'<b>Teste:</b> '+esc(e.teste)+'<br>':''}
+  ${(e.tentativas||[]).map(t=>'<div class="muted">'+esc(t)+'</div>').join('')}${e.erro?'<div class="bad">'+esc(e.erro)+'</div>':''}`:'—';
+ hist.innerHTML='<tr><th>Quando</th><th>Tipo</th><th>Versao</th><th>Motivo</th></tr>'+s.history.slice().reverse().map(h=>`<tr><td>${esc(h.at)}</td><td>${esc(h.type)} ${esc(h.module==='vision'?'visao':'cerebro')}</td><td>v${esc(h.from)} → v${esc(h.to)}</td><td>${esc(h.motivo)}</td></tr>`).join('');
+ bk.innerHTML=s.backups.slice().reverse().map(b=>{const m=b.match(/^(brain|vision)_v(\d+)/);if(!m)return '';const v=+m[2];return `<tr><td>${esc(b)}</td><td><button onclick="rb('${m[1]}',${v})">Voltar ${m[1]==='vision'?'visao':'cerebro'} para v${v}</button></td></tr>`}).join('');
+ ev.innerHTML=s.events.slice().reverse().map(x=>`<tr><td class="muted">${esc(x.at)}</td><td>${esc(x.msg)}</td></tr>`).join('');
+}
+load();setInterval(load,3000);
+</script></body></html>

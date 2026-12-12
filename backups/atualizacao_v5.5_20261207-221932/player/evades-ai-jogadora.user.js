@@ -1,0 +1,1382 @@
+// ==UserScript==
+// @name         Evades AI — Jogadora (laboratorio local) v5
+// @namespace    local.evades.ai
+// @version      5.4.0
+// @description  IA JOGADORA por visao (pixels) para o sandbox local. Cerebro (brain.js) e visao (vision.js) recarregados do servidor da Examinadora (127.0.0.1:8766). F2 liga/desliga, F9 para.
+// @match        http://127.0.0.1:8766/*
+// @match        http://localhost:8766/*
+// @grant        none
+// @run-at       document-idle
+// ==/UserScript==
+
+(function () {
+  'use strict';
+  if (window.__evadesAI) return;
+  window.__evadesAI = true;
+
+  /* ====================================================================
+   *  CONFIGURACAO
+   * ==================================================================== */
+  const CFG = {
+    tickMs: 26,              // intervalo de decisao (sandbox)
+    visionTickMs: 24,        // intervalo de decisao (visao / captura)
+    reactionJitterMs: [0, 0],
+    pathNoise: 0,
+    microCorrection: false,
+    t1: 0.22,                // duracao da 1a acao do plano (s)
+    t2: 0.68,                // duracao da 2a acao do plano (s)
+    step: 0.05,              // passo da simulacao (s)
+    hardMargin: 0.24,        // folga minima (tiles) para nao morrer no mapa facil
+    softRange: 1.95,         // distancia (tiles) onde o risco comeca a pesar
+    softWeight: 3.6,
+    collisionCost: 2200,
+    goalWeight: 10.5,        // avanca para o outro lado sem atropelar risco
+    switchPenalty: 0.65,     // evita troca nervosa de tecla em rota segura
+    idlePenalty: 5.0,
+    noProgressWindowMs: 650, // janela para detectar falta de progresso ao objetivo
+    noProgressPenalty: 7.5,  // penaliza estagnacao / andar para tras sem motivo
+    holdMs: 160,             // sustenta direcao brevemente como um jogador
+    turnThreshold: 0.35,
+    edgeWeight: 3.2,
+    edgeRange: 1.85,
+    laneWeight: 0.12,        // leve preferencia pelo meio do corredor
+    auraWeight: 4.0,
+    auraDangerMul: 2.1,
+    slowedRiskMul: 1.65,
+    maxIdleMs: 320,
+    idleTurnFactor: 0.16,
+    auraMildWeight: 1.0,
+    directTolerance: 2.2,
+    reversePenalty: 1.35,    // evita virar 180 graus sem necessidade
+    aggression: 0.65,        // equilibrio entre sobreviver e fluir
+    hotkey: 'F2',
+    keyboardHotkey: 'F4',
+    visionPxPerTile: 0,
+    visionPlayerSpeed: 5.0,
+    visionMaxWidth: 720,
+    visionRadiusPadding: 0.15,
+    visionWallMargin: 0.12,
+    visionRoi: { x: 0.0, y: 0.17, w: 1.0, h: 0.68 },
+    visionDarkLuma: 85,
+    visionMinTiles: 0.10,
+    visionMaxTiles: 4.5,
+    /* ROI da barra inferior onde ficam os indicadores de atributos (speed/regen/pontos).
+       Coordenadas normalizadas (0-1) em relacao ao canvas do jogo. */
+    visionAttrRoi: { x: 0.0, y: 0.82, w: 1.0, h: 0.18 },
+    visionAttrCooldownMs: 400,  // minimo entre leituras de atributos para evitar spam
+    trackMaxSpeed: 30,          // tiles/s: velocidade maxima aceita no rastreio (v4.8 era 15 e perdia dashers)
+    fastEnemyPad: 0.15,
+    wallRepelWeight: 2.0,
+    wallRepelRange: 0.75,
+    upgradeSpeedBuys: 16,       // compras de Speed (nivel 1 -> 17)
+    upgradeRegenBuys: 2,        // compras de Regen (nivel 1 -> 3)
+  };
+  const centralCoreTraining = new URLSearchParams(window.location.search).get('train') === '1';
+  const requestedProfile = new URLSearchParams(window.location.search).get('profile');
+  const trainingProfile = centralCoreTraining && ['cautious', 'defensive', 'aggressive', 'aggressive_safe'].includes(requestedProfile)
+    ? requestedProfile : 'baseline';
+  if (trainingProfile === 'cautious') {
+    Object.assign(CFG, {
+      t1: 0.28,
+      t2: 0.84,
+      hardMargin: 0.38,
+      softRange: 2.6,
+      softWeight: 4.8,
+      goalWeight: 8.5,
+      aggression: 0.45,
+    });
+  } else if (trainingProfile === 'defensive') {
+    Object.assign(CFG, {
+      t1: 0.3,
+      t2: 1.0,
+      hardMargin: 0.5,
+      softRange: 3.0,
+      softWeight: 6.2,
+      goalWeight: 7.5,
+      aggression: 0.25,
+      visionRadiusPadding: 0.28,
+    });
+  } else if (trainingProfile === 'aggressive') {
+    Object.assign(CFG, {
+      t1: 0.26,
+      t2: 0.78,
+      hardMargin: 0.30,
+      softRange: 2.4,
+      softWeight: 4.2,
+      goalWeight: 13.0,
+      aggression: 0.75,
+      visionRadiusPadding: 0.15,
+    });
+  } else if (trainingProfile === 'aggressive_safe') {
+    Object.assign(CFG, {
+      t1: 0.27,
+      t2: 0.80,
+      hardMargin: 0.38,
+      softRange: 2.7,
+      softWeight: 5.2,
+      goalWeight: 12.0,
+      aggression: 0.70,
+      visionRadiusPadding: 0.24,
+    });
+  }
+
+  /* ====================================================================
+   *  UTILITARIOS
+   * ==================================================================== */
+  const SQ = Math.SQRT1_2;
+  const DIRS = [
+    [0, 0], [1, 0], [SQ, SQ], [0, 1], [-SQ, SQ], [-1, 0], [-SQ, -SQ], [0, -1], [SQ, -SQ],
+  ];
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function tri(x, L) {
+    if (L <= 1e-6) return 0;
+    const m = ((x % (2 * L)) + 2 * L) % (2 * L);
+    return m < L ? m : 2 * L - m;
+  }
+  function closestOnRect(px, py, r) {
+    return [clamp(px, r.x, r.x + r.w), clamp(py, r.y, r.y + r.h)];
+  }
+
+  /* ====================================================================
+   *  ENTRADA - TECLADO VIRTUAL (WASD + setas)
+   * ==================================================================== */
+  const KEYMAP = {
+    up:    { wasd: { code: 'KeyW', key: 'w', keyCode: 87 }, arrow: { code: 'ArrowUp',    key: 'ArrowUp',    keyCode: 38 } },
+    left:  { wasd: { code: 'KeyA', key: 'a', keyCode: 65 }, arrow: { code: 'ArrowLeft',  key: 'ArrowLeft',  keyCode: 37 } },
+    down:  { wasd: { code: 'KeyS', key: 's', keyCode: 83 }, arrow: { code: 'ArrowDown',  key: 'ArrowDown',  keyCode: 40 } },
+    right: { wasd: { code: 'KeyD', key: 'd', keyCode: 68 }, arrow: { code: 'ArrowRight', key: 'ArrowRight', keyCode: 39 } },
+  };
+  /* Teclas de upgrade (1-5): velocidade, energia, regeneração, habilidade 1, habilidade 2.
+   * Mantidas separadas do movimento para não soltar teclas WASD/setas ao gastar pontos. */
+  const UPGRADE_KEYMAP = {
+    '1': { code: 'Digit1', key: '1', keyCode: 49 },
+    '2': { code: 'Digit2', key: '2', keyCode: 50 },
+    '3': { code: 'Digit3', key: '3', keyCode: 51 },
+    '4': { code: 'Digit4', key: '4', keyCode: 52 },
+    '5': { code: 'Digit5', key: '5', keyCode: 53 },
+  };
+
+  const VK = {
+    open: false,
+    layout: 'wasd',
+    el: null, keyEls: {},
+    manual: new Set(),
+  };
+  try { const sv = JSON.parse(localStorage.getItem('evadesAI.vk') || '{}'); if (sv.layout) VK.layout = sv.layout; if (sv.open) VK.open = true; } catch (_) {}
+  function saveVK() { try { localStorage.setItem('evadesAI.vk', JSON.stringify({ open: VK.open, layout: VK.layout })); } catch (_) {} }
+
+  function gameCanvas() {
+    let best = null, area = 0;
+    for (const c of document.querySelectorAll('canvas')) {
+      if (c === dbgCanvasRef()) continue;
+      const a = c.width * c.height; if (a > area) { area = a; best = c; }
+    }
+    return best;
+  }
+  function dbgCanvasRef() { try { return dbgCanvas; } catch (_) { return null; } }
+
+  function makeEvent(type, k) {
+    const e = new KeyboardEvent(type, {
+      key: k.key, code: k.code, keyCode: k.keyCode, which: k.keyCode, charCode: 0,
+      bubbles: true, cancelable: true, composed: true, view: window,
+    });
+    try { Object.defineProperty(e, 'keyCode', { get: () => k.keyCode }); } catch (_) {}
+    try { Object.defineProperty(e, 'which', { get: () => k.keyCode }); } catch (_) {}
+    e.__evadesAI = true;
+    return e;
+  }
+  function fireKey(type, k) {
+    if (Bridge.mode === 'windows') return;
+    const target = gameCanvas() || document;
+    try { target.dispatchEvent(makeEvent(type, k)); } catch (_) {}
+  }
+
+  function variants(dir) {
+    const m = KEYMAP[dir];
+    if (VK.layout === 'wasd') return [m.wasd];
+    if (VK.layout === 'arrow') return [m.arrow];
+    return [m.wasd, m.arrow];
+  }
+
+  const held = new Set();
+  const upgradeHeld = new Set();
+  function press(dir) { for (const k of variants(dir)) fireKey('keydown', k); }
+  function release(dir) {
+    fireKey('keyup', KEYMAP[dir].wasd); fireKey('keyup', KEYMAP[dir].arrow);
+  }
+
+  /* Entrada de upgrade (teclas 1-5) — independente do movimento. */
+  function pressUpgrade(num) {
+    const k = UPGRADE_KEYMAP[num];
+    if (!k) return;
+    if (Bridge.mode === 'windows') return; // a ponte envia via Bridge.send()
+    fireKey('keydown', k);
+  }
+  function releaseUpgrade(num) {
+    const k = UPGRADE_KEYMAP[num];
+    if (!k) return;
+    if (Bridge.mode === 'windows') return;
+    fireKey('keyup', k);
+  }
+
+  const Bridge = {
+    mode: 'browser', socket: null, ready: false, armed: false, seq: 0,
+    heartbeat: null, reason: 'Desconectado',
+    connect(token) {
+      this.disconnect();
+      if (!token.trim()) { this.reason = 'Cole o codigo da janela Python.'; renderBridge(); return; }
+      this.mode = 'windows';
+      let socket;
+      try { socket = new WebSocket('ws://127.0.0.1:8765'); }
+      catch (_) { this.reason = 'Conexao local bloqueada pelo navegador.'; renderBridge(); return; }
+      this.socket = socket; this.seq = 0; this.reason = 'Conectando...'; renderBridge();
+      socket.addEventListener('open', () => {
+        if (this.socket !== socket) return;
+        socket.send(JSON.stringify({ type: 'auth', token: token.trim() }));
+        token = '';
+      });
+      socket.addEventListener('message', event => {
+        if (this.socket !== socket) return;
+        let message; try { message = JSON.parse(event.data); } catch (_) { this.disconnect(); return; }
+        if (message.type === 'ready') {
+          this.ready = true; this.reason = 'Conectado; F8 no jogo para autorizar.';
+          this.heartbeat = setInterval(() => this.send(), 100); this.send();
+        } else if (message.type === 'status') {
+          const wasArmed = this.armed;
+          this.armed = message.armed === true; this.reason = String(message.reason || '');
+          if (wasArmed && !this.armed) setEnabled(false);
+        }
+        renderBridge();
+      });
+      socket.addEventListener('error', () => {
+        if (this.socket !== socket) return;
+        this.reason = 'Abra a ponte Python; confira a permissao de rede local.'; renderBridge();
+      });
+      socket.addEventListener('close', () => {
+        if (this.socket !== socket) return;
+        this.ready = false; this.armed = false;
+        if (this.heartbeat) clearInterval(this.heartbeat);
+        this.heartbeat = null; this.socket = null;
+        this.reason = 'Desconectado; abra a ponte e conecte novamente.';
+        setEnabled(false); renderBridge();
+      });
+    },
+    send() {
+      if (!this.ready || this.socket?.readyState !== WebSocket.OPEN) return;
+      if (this.socket.bufferedAmount > 1024) { this.disconnect(); return; }
+      const moveKeys = this.mode === 'windows' && enabled && !document.hidden
+        ? [...held].map(d => KEYMAP[d].wasd.key) : [];
+      const upgKeys = this.mode === 'windows' && enabled && !document.hidden
+        ? [...upgradeHeld] : [];
+      const keys = [...moveKeys, ...upgKeys];
+      try { this.socket.send(JSON.stringify({ type: 'state', keys, seq: ++this.seq })); }
+      catch (_) { this.disconnect(); }
+    },
+    disconnect() {
+      setEnabled(false);
+      if (this.heartbeat) clearInterval(this.heartbeat);
+      this.heartbeat = null; this.ready = false; this.armed = false;
+      const socket = this.socket; this.socket = null;
+      if (socket) socket.close();
+      this.reason = 'Desconectado'; renderBridge();
+    },
+  };
+  let repeatTimer = null;
+  function startRepeat() {
+    if (repeatTimer || Bridge.mode === 'windows') return;
+    repeatTimer = setInterval(() => { for (const d of held) for (const k of variants(d)) fireKey('keydown', k); }, 250);
+  }
+  function stopRepeat() { if (repeatTimer) { clearInterval(repeatTimer); repeatTimer = null; } }
+
+  function setDirection(dx, dy) {
+    const want = new Set();
+    if (dx > 0.3) want.add('right'); else if (dx < -0.3) want.add('left');
+    if (dy > 0.3) want.add('down'); else if (dy < -0.3) want.add('up');
+    for (const d of [...held]) if (!want.has(d)) { release(d); held.delete(d); }
+    for (const d of want) if (!held.has(d)) { press(d); held.add(d); }
+    if (held.size) startRepeat(); else stopRepeat();
+    Bridge.send(); renderVK();
+  }
+  function releaseAll() {
+    setDirection(0, 0);
+    for (const d of Object.keys(KEYMAP)) release(d);
+    for (const num of Object.keys(UPGRADE_KEYMAP)) releaseUpgrade(num);
+    upgradeHeld.clear();
+    VK.manual.clear(); Bridge.send(); renderVK();
+  }
+
+  let vkSignature = '';
+  function renderVK() {
+    if (!VK.el) return;
+    const signature = [VK.open, VK.layout, ...held, '|', ...VK.manual].join(':');
+    if (signature === vkSignature) return;
+    vkSignature = signature;
+    if (vkFrame) vkFrame.style.display = VK.open ? 'block' : 'none';
+    VK.el.style.display = VK.open ? 'grid' : 'none';
+    for (const d of Object.keys(VK.keyEls)) {
+      const on = held.has(d) || VK.manual.has(d);
+      const el = VK.keyEls[d];
+      el.style.background = on ? (VK.manual.has(d) ? '#3b82f6' : '#22c55e') : '#0009';
+      el.style.transform = on ? 'scale(0.92)' : 'scale(1)';
+      el.style.boxShadow = on ? '0 0 12px ' + (VK.manual.has(d) ? '#3b82f6' : '#22c55e') : '0 2px 4px #0006';
+      const lbl = { up: ['W', '↑'], left: ['A', '←'], down: ['S', '↓'], right: ['D', '→'] }[d];
+      el.textContent = VK.layout === 'arrow' ? lbl[1] : VK.layout === 'both' ? lbl[0] + lbl[1] : lbl[0];
+    }
+  }
+  function buildVK() {
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:16px;top:96px;z-index:2147483647;display:none;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,52px);gap:6px;user-select:none;touch-action:none;font:bold 18px system-ui,sans-serif';
+    const pos = { up: [2, 1], left: [1, 2], down: [2, 2], right: [3, 2] };
+    for (const d of Object.keys(pos)) {
+      const k = document.createElement('div');
+      k.style.cssText = `grid-column:${pos[d][0]};grid-row:${pos[d][1]};display:flex;align-items:center;justify-content:center;color:#fff;border:1px solid #fff4;border-radius:10px;cursor:pointer;transition:background .06s,transform .06s`;
+      const down = (e) => { e.preventDefault(); e.stopPropagation(); if (enabled || Bridge.mode === 'windows') return; VK.manual.add(d); press(d); renderVK(); };
+      const up = (e) => { e.preventDefault(); if (!VK.manual.has(d)) return; VK.manual.delete(d); release(d); renderVK(); };
+      k.addEventListener('pointerdown', down);
+      k.addEventListener('pointerup', up);
+      k.addEventListener('pointerleave', up);
+      k.addEventListener('pointercancel', up);
+      VK.keyEls[d] = k; box.appendChild(k);
+    }
+    const tag = document.createElement('div');
+    tag.style.cssText = 'grid-column:1;grid-row:1;align-self:start;font:10px/1.2 system-ui;color:#fff;background:#000a;border-radius:6px;padding:3px 5px';
+    tag.textContent = 'Teclado virtual';
+    box.appendChild(tag);
+    vkFrame = mountIsolated(box, 'Teclado WASD', false);
+    VK.el = box; renderVK();
+  }
+  function setVKOpen(on) {
+    VK.open = on; saveVK();
+    if (!on) { releaseAll(); if (enabled) setEnabled(false); }
+    renderVK(); if (typeof renderVKBtn === 'function') renderVKBtn();
+  }
+
+  /* ====================================================================
+   *  ASSOCIACAO DE ALVOS COM FILTRO DE RUIDO
+   * ==================================================================== */
+  function trackTargets(cur, prev, prevT, now, pvx, pvy) {
+    const dt = prevT ? (now - prevT) / 1000 : 0;
+    if (!(dt > 0.008 && dt < 0.45 && prev.length)) {
+      for (const c of cur) { c.vx = 0; c.vy = 0; c.hasV = false; }
+      return;
+    }
+    const pairs = [];
+    const maxMove = CFG.trackMaxSpeed * dt + 0.6;
+    for (let i = 0; i < cur.length; i++) {
+      const c = cur[i];
+      c.vx = 0; c.vy = 0; c.hasV = false;
+      for (let j = 0; j < prev.length; j++) {
+        const q = prev[j];
+        const rDiff = Math.abs(q.r - c.r);
+        if (rDiff > Math.max(0.18, c.r * 0.4)) continue;
+        const predX = q.x + ((q.vx || 0) - pvx) * dt;
+        const predY = q.y + ((q.vy || 0) - pvy) * dt;
+        const d = Math.hypot(predX - c.x, predY - c.y);
+        if (d < maxMove) pairs.push({ i, j, score: d + rDiff * 1.4 });
+      }
+    }
+    pairs.sort((a, b) => a.score - b.score);
+    const usedC = new Set(), usedP = new Set();
+    for (const p of pairs) {
+      if (usedC.has(p.i) || usedP.has(p.j)) continue;
+      usedC.add(p.i); usedP.add(p.j);
+      const c = cur[p.i], q = prev[p.j];
+      const ax = (c.x - q.x) / dt + pvx, ay = (c.y - q.y) / dt + pvy;
+      if (Math.hypot(ax, ay) > CFG.trackMaxSpeed) continue; // descarta saltos de erro de rastreio
+      c.vx = q.hasV ? q.vx * 0.65 + ax * 0.35 : ax;
+      c.vy = q.hasV ? q.vy * 0.65 + ay * 0.35 : ay;
+      c.hasV = true;
+    }
+  }
+
+  /* ====================================================================
+   *  PLANEJADOR (SOBREVIVENCIA + RITMO HUMANO + PROGRESSO)
+   * ==================================================================== */
+  /* Memoria do cerebro entre ticks (o brain.js le/escreve via M). */
+  const M = { prevAction: 0, lastTurnAt: -Infinity, stuckUntil: 0, idleSince: 0, stalledSince: 0, lastGoalDist: Infinity };
+  /* Auto-upgrade sequencial: Speed(1) -> 17, depois Regen(3) -> 3, depois habilidades 4/5 */
+  let upgradeState = 'SPEED';        // 'SPEED' | 'REGEN' | 'ABILITIES' | 'DONE'
+  let upgradeLastKeyAt = 0;          // timestamp da ultima tecla de upgrade enviada
+  let upgradeAttr = { speedLvl: 0, regenLvl: 0, points: 0 };
+  let upgradeAttrLastRead = 0;       // timestamp da ultima leitura de atributos
+  const UPGRADE_KEY_COOLDOWN_MS = 350; // minimo entre teclas de upgrade
+  let contextKey = '', progressSample = null;
+
+  function resetMotion() {
+    M.prevAction = 0; M.lastTurnAt = -Infinity;
+    progressSample = null; M.stuckUntil = 0; M.idleSince = 0;
+    M.stalledSince = 0; M.lastGoalDist = Infinity;
+    Vision.prev = []; Vision.prevT = 0; Vision.lastCmd = [0, 0];
+    Vision.travelDistance = 0; Vision.motion = { x: 0, y: 0, xValid: false, yValid: false };
+    Vision.heading = { x: 1, y: 0 }; Vision.stalledSince = 0; Vision.lastHeadingChange = -Infinity;
+    Capture.prev = []; Capture.prevT = 0; Capture.lastCmd = [0, 0];
+  }
+
+  function inRect(x, y, r, pad) {
+    return x > r.x - pad && x < r.x + r.w + pad && y > r.y - pad && y < r.y + r.h + pad;
+  }
+
+  function sweptDistance(ax, ay, bx, by, ex0, ey0, ex1, ey1) {
+    const rx = ax - ex0, ry = ay - ey0;
+    const dx = bx - ax - (ex1 - ex0), dy = by - ay - (ey1 - ey0);
+    const dd = dx * dx + dy * dy;
+    const t = dd > 1e-10 ? clamp(-(rx * dx + ry * dy) / dd, 0, 1) : 0;
+    return Math.hypot(rx + t * dx, ry + t * dy);
+  }
+
+  /* ====================================================================
+   *  CEREBRO (brain.js) — carregado do servidor da IA EXAMINADORA
+   *  O planejador (enemyTrack/plan) mora em brain.js. A Examinadora edita
+   *  esse arquivo; o userscript baixa a versao nova, valida e troca a quente.
+   *  Se a versao nova falhar, a anterior continua rodando.
+   * ==================================================================== */
+  const TRAINING_LIMITS = {
+    hardMargin: [0.20, 0.70], softRange: [1.5, 3.5], softWeight: [2, 8], goalWeight: [7, 16],
+    edgeWeight: [2, 6], edgeRange: [1.2, 2.5], reversePenalty: [0.5, 2.5], switchPenalty: [0.3, 1.2],
+    aggression: [0.20, 0.85], t1: [0.18, 0.35], t2: [0.5, 1.1], visionRadiusPadding: [0.10, 0.35],
+    fastEnemyPad: [0.0, 0.40], wallRepelWeight: [0.0, 6.0], wallRepelRange: [0.3, 1.5],
+  };
+  const BASE_LIMITED = {};
+  for (const k of Object.keys(TRAINING_LIMITS)) BASE_LIMITED[k] = CFG[k];
+  const FALLBACK_BRAIN = "// @brain-version 1\n/* =====================================================================\n *  CEREBRO DA IA JOGADORA (editavel pela IA EXAMINADORA)\n *\n *  Carregado pelo userscript via new Function('lib', codigo).\n *  REGRAS (o validador rejeita a mudanca se quebrar qualquer uma):\n *   1. So usar o que vem em `lib` e no `state` (100% derivado de pixels).\n *      Proibido: game, window, document, fetch, eval, Function, localStorage,\n *      WebSocket, setTimeout, setInterval, import, require, deathCounter, inMenu.\n *   2. OVERRIDES so aceita numeros dentro de TRAINING_LIMITS (servidor e\n *      userscript fazem clamp de novo).\n *   3. O arquivo precisa terminar com: return { OVERRIDES, plan };\n *   4. plan(state, now) devolve { action, dir, cost, costs, emergency, clearance }.\n *\n *  state = {\n *    p: { x:0, y:0, r:0.47, v:velocidadeEstimada },   // jogador no centro da camera\n *    enemies: [{ x, y, r, vx, vy, hasV }],            // tiles, relativo ao jogador\n *    goal: { x, y },                                  // direcao de avanco estimada\n *    wallProbe(x, y) -> true se o corpo do jogador em (x,y) bate em parede (pixels)\n *    bounds/enemyBounds/forbidden/safe: vazios no modo visao\n *  }\n *  M = memoria entre ticks: prevAction, lastTurnAt, stuckUntil, idleSince,\n *      stalledSince, lastGoalDist (o userscript zera ao trocar de area/morrer).\n * ===================================================================== */\n'use strict';\nconst { CFG, M, DIRS, clamp, tri, inRect, sweptDistance, closestOnRect } = lib;\n\n/* Valores que a examinadora pode ajustar (aplicados sobre o CFG do userscript). */\nconst OVERRIDES = {\n  t1: 0.22,\n  t2: 0.68,\n  hardMargin: 0.24,\n  softRange: 1.95,\n  softWeight: 3.6,\n  goalWeight: 10.5,\n  switchPenalty: 0.65,\n  edgeWeight: 3.2,\n  edgeRange: 1.85,\n  reversePenalty: 1.35,\n  aggression: 0.65,\n  visionRadiusPadding: 0.15,\n  fastEnemyPad: 0.15,\n  wallRepelWeight: 2.0,\n  wallRepelRange: 0.75,\n};\n/* O userscript aplica OVERRIDES no CFG com clamp em TRAINING_LIMITS. */\n\nfunction enemyTrack(state, steps) {\n  const horizon = steps * CFG.step;\n  const reach = state.p.v * horizon + tuned().softRange + state.p.r;\n  const candidates = state.enemies.filter(e => {\n    const radius = Math.max(e.r || 0, e.aura || 0);\n    return Math.hypot(e.x - state.p.x, e.y - state.p.y) <=\n      reach + radius + Math.hypot(e.vx || 0, e.vy || 0) * horizon;\n  });\n  const n = steps;\n  return candidates.map(e => {\n    const xs = new Float32Array(n + 1), ys = new Float32Array(n + 1);\n    const b = e.bounds || state.enemyBounds;\n    const lx = b ? b.x + e.r : 0, ly = b ? b.y + e.r : 0;\n    const wx = b ? b.w - 2 * e.r : 0, wy = b ? b.h - 2 * e.r : 0;\n    const bounce = b && e.x >= lx && e.x <= lx + wx && e.y >= ly && e.y <= ly + wy && wx > 0 && wy > 0;\n    for (let i = 0; i <= n; i++) {\n      const t = i * CFG.step;\n      xs[i] = bounce ? lx + tri(e.x - lx + e.vx * t, wx) : e.x + e.vx * t;\n      ys[i] = bounce ? ly + tri(e.y - ly + e.vy * t, wy) : e.y + e.vy * t;\n    }\n    return {\n      xs, ys, r: e.r + (Math.hypot(e.vx || 0, e.vy || 0) > state.p.v * 1.6 ? CFG.fastEnemyPad : 0), aura: e.aura || 0, auraKind: e.auraKind || null, slow: e.slow || 0,\n      lethal: e.lethal !== false, nuisance: !!e.nuisance, killsInSafe: !!e.killsInSafe,\n    };\n  });\n}\n\nfunction tuned() {\n  const a = clamp(CFG.aggression, 0, 1);\n  return {\n    goalWeight: CFG.goalWeight * (0.85 + a * 0.55),\n    softWeight: CFG.softWeight * (1.25 - a * 0.5),\n    softRange: CFG.softRange * (1.15 - a * 0.3),\n    idlePenalty: CFG.idlePenalty * (0.85 + a * 0.65),\n  };\n}\n\nfunction plan(state, now = performance.now()) {\n  const { p, bounds, goal } = state;\n  const K = tuned();\n  const speedRatio = clamp(p.v / 6.5, 0.3, 2.5);\n  const marginScale = clamp(1 + (1 - speedRatio) * 0.5, 1, 1.8);\n  const dynHardMargin = CFG.hardMargin * marginScale;\n  const dynSoftRange = K.softRange * marginScale;\n  const n1 = Math.round(CFG.t1 / CFG.step);\n  const baseN2 = Math.round(CFG.t2 / CFG.step);\n  const threatRange = p.v * (CFG.t1 + CFG.t2) + dynSoftRange + p.r;\n  const extendLookahead = state.enemies.some(e =>\n    e.lethal !== false && (e.r || 0) >= 3 &&\n    Math.hypot(e.x - p.x, e.y - p.y) <= threatRange + (e.r || 0)\n  );\n  const n2 = extendLookahead ? Math.max(baseN2, Math.round(1.4 / CFG.step)) : baseN2;\n  const tracks = enemyTrack(state, n1 + n2);\n  const reach = p.v * (CFG.t1 + CFG.t2) + dynSoftRange + p.r;\n  const relevant = tracks.filter(T => {\n    const R = Math.max(T.lethal || T.nuisance ? T.r : 0, T.aura);\n    for (let i = 0; i < T.xs.length; i += 2) {\n      if (Math.hypot(T.xs[i] - p.x, T.ys[i] - p.y) < reach + R) return true;\n    }\n    return false;\n  });\n  const lethalNear = relevant.some(T => T.lethal);\n  const laneY = bounds ? bounds.y + bounds.h / 2 : null;\n  const turnCost = (a, b) => {\n    if (a === b) return 0;\n    if (a === 0 || b === 0) return CFG.switchPenalty * CFG.idleTurnFactor;\n    const dot = DIRS[a][0] * DIRS[b][0] + DIRS[a][1] * DIRS[b][1];\n    return CFG.switchPenalty * (1 - dot) + (dot < -0.5 ? CFG.reversePenalty : 0);\n  };\n  const safeAt = (x, y) => state.safe?.some(z => inRect(x, y, z, -p.r - 0.05));\n  const gR = state.goalRect || null;\n  const goalDist = (x, y) => {\n    if (gR) { const [cx, cy] = closestOnRect(x, y, gR); return Math.hypot(x - cx, y - cy); }\n    return goal ? Math.hypot(x - goal.x, y - goal.y) : 0;\n  };\n  const arrivedAt = (x, y) => gR ? inRect(x, y, gR, 0) : (goal ? Math.hypot(x - goal.x, y - goal.y) < 0.3 : false);\n  const nTot = n1 + n2;\n  const arriveBonus = K.goalWeight * p.v;\n\n  const curGoalDist = goal\n    ? (Number.isFinite(state.travelDistance) ? -state.travelDistance : goalDist(p.x, p.y))\n    : 0;\n  if (goal) {\n    if (M.lastGoalDist - curGoalDist > 0.30) {\n      M.stalledSince = 0;\n      M.lastGoalDist = curGoalDist;\n    } else {\n      if (!M.stalledSince) M.stalledSince = now;\n      if (M.lastGoalDist === Infinity) M.lastGoalDist = curGoalDist;\n    }\n  }\n  const noProgress = !!(goal && M.stalledSince && (now - M.stalledSince > CFG.noProgressWindowMs));\n\n  function leg(x, y, action, steps, offset) {\n    const [ux, uy] = DIRS[action];\n    let cost = 0, clearance = Infinity, blocked = 0, sf = 1, arrived = false;\n    for (let s = 1; s <= steps; s++) {\n      const oldX = x, oldY = y;\n      let nx = x + ux * p.v * sf * CFG.step, ny = y + uy * p.v * sf * CFG.step;\n      if (bounds) {\n        nx = clamp(nx, bounds.x + p.r, bounds.x + bounds.w - p.r);\n        ny = clamp(ny, bounds.y + p.r, bounds.y + bounds.h - p.r);\n      }\n      if (state.wallProbe && state.wallProbe(nx, ny)) {\n        if (!state.wallProbe(nx, y)) ny = y;\n        else if (!state.wallProbe(x, ny)) nx = x;\n        else { nx = x; ny = y; }\n      }\n      if (action !== 0 && Math.hypot(nx - x, ny - y) < p.v * sf * CFG.step * 0.15) blocked++;\n      x = nx; y = ny;\n      const idx = offset + s, urgency = 1 + (1 - idx / (n1 + n2));\n      if (arrivedAt(x, y)) {\n        arrived = true; cost -= arriveBonus * (nTot - idx) * CFG.step; break;\n      }\n      if (goal) cost += goalDist(x, y) * K.goalWeight * (noProgress ? 0.25 : 0.16) * CFG.step;\n      const inSafe = safeAt(oldX, oldY) && safeAt(x, y);\n      sf = 1;\n      let slowedHere = false;\n      if (!inSafe) for (const T of relevant) {\n        if (T.aura > 0 && T.auraKind !== 'good') {\n          const da = Math.hypot(x - T.xs[idx], y - T.ys[idx]) - p.r;\n          if (da < T.aura) {\n            const depth = clamp((T.aura - da) / Math.max(0.25, T.aura), 0.15, 1.3);\n            if (T.auraKind === 'move') {\n              slowedHere = true;\n              cost += CFG.auraWeight * depth * (lethalNear ? CFG.auraDangerMul : 1) * CFG.step;\n            } else cost += CFG.auraMildWeight * depth * CFG.step;\n            if (T.slow > 0) sf = Math.min(sf, clamp(1 - T.slow, 0.15, 1));\n            else if (T.auraKind === 'move') sf = Math.min(sf, 0.65);\n          }\n        }\n      }\n      const riskMul = slowedHere ? CFG.slowedRiskMul : 1;\n      for (const T of relevant) {\n        if (T.lethal && (!inSafe || T.killsInSafe)) {\n          const d = sweptDistance(oldX, oldY, x, y, T.xs[idx - 1], T.ys[idx - 1], T.xs[idx], T.ys[idx]) - T.r - p.r;\n          clearance = Math.min(clearance, d);\n          const localSoft = (T.r < 0.35 ? dynSoftRange * 0.9 : dynSoftRange) * riskMul;\n          if (d < dynHardMargin) cost += CFG.collisionCost * urgency;\n          else if (d < localSoft) cost += K.softWeight * riskMul * ((localSoft - d) / localSoft) ** 2 * urgency * CFG.step;\n        } else if (T.nuisance && !inSafe) {\n          const d = sweptDistance(oldX, oldY, x, y, T.xs[idx - 1], T.ys[idx - 1], T.xs[idx], T.ys[idx]) - T.r - p.r;\n          if (d < dynHardMargin) cost += 45 * urgency;\n          else if (d < dynSoftRange * 0.6) cost += K.softWeight * 0.5 * ((dynSoftRange * 0.6 - d) / (dynSoftRange * 0.6)) ** 2 * CFG.step;\n        }\n      }\n      if (cost >= CFG.collisionCost) return { x, y, cost, clearance, blocked, arrived };\n      for (const f of state.forbidden || []) {\n        const [fx, fy] = closestOnRect(x, y, f);\n        if (Math.hypot(x - fx, y - fy) < p.r || inRect(x, y, f, 0)) cost += CFG.collisionCost;\n      }\n      if (cost >= CFG.collisionCost) return { x, y, cost, clearance, blocked, arrived };\n      if (!bounds && state.wallProbe && lethalNear && CFG.wallRepelWeight > 0 && (s & 1) === 0) {\n        const R = CFG.wallRepelRange;\n        let hits = 0;\n        if (state.wallProbe(x + R, y)) hits++;\n        if (state.wallProbe(x - R, y)) hits++;\n        if (state.wallProbe(x, y + R)) hits++;\n        if (state.wallProbe(x, y - R)) hits++;\n        cost += CFG.wallRepelWeight * (hits / 4) * 2 * CFG.step;\n      }\n      if (bounds && lethalNear && !safeAt(x, y)) {\n        const gap = Math.min(x - bounds.x - p.r, bounds.x + bounds.w - x - p.r, y - bounds.y - p.r, bounds.y + bounds.h - y - p.r);\n        const nearExit = goal && goalDist(x, y) < 2;\n        const R = Math.min(CFG.edgeRange, bounds.h / 3);\n        if (!nearExit && gap < R) cost += CFG.edgeWeight * ((R - gap) / R) ** 2 * CFG.step;\n        if (!nearExit && laneY !== null && bounds.h > 4) cost += CFG.laneWeight * (Math.abs(y - laneY) / (bounds.h / 2)) ** 2 * CFG.step;\n      }\n    }\n    cost += blocked * CFG.step * 12;\n    if (action === 0) cost += (K.idlePenalty + (noProgress ? CFG.noProgressPenalty : 0)) * steps * CFG.step;\n    if (noProgress && ux < -0.1) cost += CFG.noProgressPenalty * 0.45 * steps * CFG.step;\n    return { x, y, cost, clearance, blocked, arrived };\n  }\n\n  const costs = [], first = [];\n  let bestA = 0, bestCost = Infinity;\n  for (let a = 0; a < DIRS.length; a++) {\n    const l1 = leg(p.x, p.y, a, n1, 0); first[a] = l1;\n    let inner = Infinity;\n    const d0 = goal ? goalDist(p.x, p.y) : 0;\n    if (l1.cost >= CFG.collisionCost) inner = CFG.collisionCost;\n    else if (l1.arrived) inner = goal ? -K.goalWeight * d0 : 0;\n    else for (let b = 0; b < DIRS.length; b++) {\n      const l2 = leg(l1.x, l1.y, b, n2, n1);\n      const progressCost = goal ? K.goalWeight * ((l2.arrived ? 0 : goalDist(l2.x, l2.y)) - d0) : 0;\n      inner = Math.min(inner, l2.cost + progressCost + turnCost(a, b));\n    }\n    costs[a] = l1.cost + inner + turnCost(M.prevAction, a);\n    if (now < M.stuckUntil && a === M.prevAction) costs[a] += 4;\n    if (costs[a] < bestCost) { bestCost = costs[a]; bestA = a; }\n  }\n\n  const old = first[M.prevAction];\n  const emergency = old.clearance < dynHardMargin || old.cost >= CFG.collisionCost || old.blocked > n1 / 2;\n  const gain = costs[M.prevAction] - bestCost;\n  if (M.prevAction !== 0 && bestA !== M.prevAction && !emergency && now >= M.stuckUntil &&\n      (now - M.lastTurnAt < CFG.holdMs || gain < CFG.turnThreshold)) bestA = M.prevAction;\n\n  if (goal && !emergency && (M.prevAction === 0 || now - M.lastTurnAt >= CFG.holdMs)) {\n    let tx, ty;\n    if (gR) [tx, ty] = closestOnRect(p.x, p.y, gR); else { tx = goal.x; ty = goal.y; }\n    const vx = tx - p.x, vy = ty - p.y, vl = Math.hypot(vx, vy);\n    if (vl > 0.05) {\n      let direct = 0, bestDot = -2;\n      for (let a = 1; a < DIRS.length; a++) {\n        const d = (DIRS[a][0] * vx + DIRS[a][1] * vy) / vl;\n        if (d > bestDot) { bestDot = d; direct = a; }\n      }\n      const f = first[direct];\n      const free = f.blocked === 0 && f.clearance > dynSoftRange * 0.75 && costs[direct] < CFG.collisionCost * 0.5;\n      if (free && bestA !== direct && costs[direct] - bestCost < CFG.directTolerance) bestA = direct;\n    }\n  }\n\n  if (bestA === 0) { if (!M.idleSince) M.idleSince = now; } else M.idleSince = 0;\n  if ((bestA === 0 || noProgress) && goal && M.idleSince && now - M.idleSince > CFG.maxIdleMs) {\n    let alt = 0, altCost = Infinity;\n    for (let a = 1; a < DIRS.length; a++) {\n      const bonus = noProgress && DIRS[a][0] > 0 ? -2.2 : 0;\n      const c = costs[a] + bonus;\n      if (first[a].clearance > dynHardMargin * 1.45 && costs[a] < CFG.collisionCost * 0.5 && c < altCost) { alt = a; altCost = c; }\n    }\n    if (alt) bestA = alt;\n  }\n  return { action: bestA, dir: DIRS[bestA], cost: costs[bestA], costs, emergency, clearance: first[bestA].clearance };\n}\n\nreturn { OVERRIDES, plan };\n";
+  const BRAIN_FORBIDDEN = /\b(game|window|document|globalThis|self|top|parent|fetch|XMLHttpRequest|eval|Function|import|require|localStorage|sessionStorage|indexedDB|WebSocket|Worker|setTimeout|setInterval|deathCounter|inMenu|process|constructor|prototype|__proto__)\b/;
+  const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+
+  function applyOverrides(over) {
+    for (const k of Object.keys(TRAINING_LIMITS)) CFG[k] = BASE_LIMITED[k];
+    const applied = {};
+    for (const [k, v] of Object.entries(over || {})) {
+      const lim = TRAINING_LIMITS[k];
+      if (!lim || typeof v !== 'number' || !Number.isFinite(v)) continue;
+      CFG[k] = clamp(v, lim[0], lim[1]); applied[k] = CFG[k];
+    }
+    return applied;
+  }
+
+  const Brain = {
+    version: -1, source: '', impl: null, lastError: '', overrides: {},
+    compile(code) {
+      const bad = stripComments(code).match(BRAIN_FORBIDDEN);
+      if (bad) throw new Error('token proibido no brain: ' + bad[0]);
+      const out = new Function('lib', code)({ CFG, M, DIRS, clamp, tri, inRect, sweptDistance, closestOnRect });
+      if (!out || typeof out.plan !== 'function') throw new Error('brain nao retornou plan()');
+      return out;
+    },
+    install(code, version, source) {
+      const out = this.compile(code);
+      const savedCfg = { ...CFG }, savedM = { ...M };
+      try {
+        applyOverrides(out.OVERRIDES);
+        const probe = out.plan({
+          p: { x: 0, y: 0, r: 0.47, v: 5 }, enemies: [{ x: 2, y: 0.2, r: 0.5, vx: -7, vy: 0, hasV: true }],
+          goal: { x: 40, y: 0 }, bounds: null, enemyBounds: null, forbidden: [], safe: [], wallProbe: () => false,
+        }, performance.now());
+        if (!probe || !(probe.action >= 0 && probe.action < DIRS.length) || !Array.isArray(probe.costs)) throw new Error('plan() devolveu formato invalido');
+      } catch (e) { Object.assign(CFG, savedCfg); Object.assign(M, savedM); throw e; }
+      Object.assign(M, savedM);
+      this.impl = out; this.version = version; this.source = source; this.lastError = '';
+      this.overrides = applyOverrides(out.OVERRIDES);
+      console.info('[Evades AI] cerebro v' + version + ' instalado (' + source + ')');
+    },
+    plan(s, now) { return this.impl.plan(s, now); },
+    async poll() {
+      try {
+        const r = await fetch(location.origin + '/api/brain?have=' + this.version, { cache: 'no-store' });
+        if (!r.ok) return;
+        const j = await r.json();
+        if (!j || typeof j.code !== 'string' || j.version === this.version) return;
+        try { this.install(j.code, j.version, 'servidor'); }
+        catch (e) {
+          this.lastError = String(e && e.message || e);
+          fetch(location.origin + '/api/brain-error', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ version: j.version, error: this.lastError }) }).catch(() => {});
+          this.version = j.version; // nao tenta de novo a mesma versao quebrada
+        }
+      } catch (_) { /* servidor fora do ar: segue com o cerebro atual */ }
+    },
+    startPolling() { this.poll(); setInterval(() => this.poll(), 3000); },
+  };
+  try { Brain.install(FALLBACK_BRAIN, 0, 'embutido'); }
+  catch (e) { console.error('[Evades AI] cerebro embutido invalido', e); }
+
+  function plan(state, now = performance.now()) { return Brain.plan(state, now); }
+
+  /* Modulo de VISAO editavel (vision.js): recebe so pixels, devolve inimigos e paredes. */
+  const FALLBACK_VISION = "// @vision-version 1\n/* =====================================================================\n *  VISAO DA IA JOGADORA (editavel pela IA EXAMINADORA)\n *\n *  Recebe SO os pixels da tela (RGBA) e devolve onde estao os inimigos e\n *  as paredes. Carregado pelo userscript via new Function('lib', codigo).\n *  REGRAS (o validador rejeita a mudanca se quebrar qualquer uma):\n *   1. Usar so `lib` e os argumentos (pixels). Proibido: game, window,\n *      document, fetch, eval, Function, localStorage, WebSocket, setTimeout,\n *      setInterval, import, require, deathCounter, inMenu.\n *   2. O arquivo precisa terminar com: return { VCFG, detect, wallProbeFactory };\n *   3. detect(f, ppt) -> [{ cx, cy, r }] em pixels do quadro f.\n *      f = { data: Uint8ClampedArray RGBA, w, h }; ppt = pixels por tile.\n *   4. wallProbeFactory(f, ppt, cx, cy) -> (tx, ty) => true se o corpo do\n *      jogador (raio 0.47 tile) em (tx, ty) tiles do centro bate em parede.\n *   5. Precisa rodar em poucos ms (o teste mede o tempo).\n *\n *  Cores do Evades (sandbox Ravel):\n *   chao branco ~(248,248,248), linhas da grade ~(224..232), zona segura\n *   cinza ~(192,192,192), FORA DA AREA/parede ~(48..56) cinza escuro,\n *   faixa de saida amarela, auras claras (rosa/azul) com luma > 190.\n *   Inimigos: cinza ~(144) com borda escura, preto ~(0..32), azul escuro\n *   ~(0,56,96), roxo, laranja, verde, azul claro, vermelho...\n * ===================================================================== */\n'use strict';\nconst { SQ } = lib;\n\n/* Valores que a examinadora pode ajustar. */\nconst VCFG = {\n  floorLuma: 170,        // cinza claro sem cor acima disso = chao/grade/zona segura\n  floorChroma: 20,\n  auraLuma: 190,         // muito claro e pouco saturado = aura/chao colorido (nao e inimigo)\n  auraChroma: 90,\n  outsideLo: 38,         // faixa de luma da cor \"fora da area\" (parede)\n  outsideHi: 64,\n  outsideChroma: 12,\n  erode: 1,              // remove linhas finas (borda da area, texto) antes de agrupar\n  minTiles: 0.14,        // raio minimo de inimigo (tiles)\n  maxTiles: 4.5,         // raio maximo de inimigo (tiles)\n  maxFillAspect: 1.35,\n  circleAspect: 1.4,\n  splitAspect: 6,\n  wallMargin: 0.12,\n};\n\nfunction isOutside(r, g, b) {\n  const hi = Math.max(r, g, b), lo = Math.min(r, g, b);\n  const l = 0.299 * r + 0.587 * g + 0.114 * b;\n  return hi - lo < VCFG.outsideChroma && l >= VCFG.outsideLo && l <= VCFG.outsideHi;\n}\n\nfunction isEnemyPixel(r, g, b) {\n  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), chroma = hi - lo;\n  const l = 0.299 * r + 0.587 * g + 0.114 * b;\n  if (l >= VCFG.floorLuma && chroma < VCFG.floorChroma) return false;   // chao, grade, zona segura\n  if (l > VCFG.auraLuma && chroma <= VCFG.auraChroma) return false;     // auras claras\n  if (isOutside(r, g, b)) return false;                                  // fora da area / parede\n  return true;\n}\n\nlet BUF = null;\nfunction detect(f, ppt) {\n  const { data, w, h } = f, n = w * h;\n  if (!BUF || BUF.n !== n) BUF = { n, raw: new Uint8Array(n), mask: new Uint8Array(n), seen: new Uint8Array(n), stack: new Int32Array(n) };\n  const { raw, mask, seen, stack } = BUF;\n  for (let p = 0, i = 0; p < n; p++, i += 4) raw[p] = isEnemyPixel(data[i], data[i + 1], data[i + 2]) ? 1 : 0;\n  if (VCFG.erode > 0) {\n    mask.fill(0);\n    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {\n      const p = y * w + x;\n      if (raw[p] && raw[p - 1] && raw[p + 1] && raw[p - w] && raw[p + w]) mask[p] = 1;\n    }\n  } else mask.set(raw);\n  seen.fill(0);\n  const comps = [];\n  for (let s = 0; s < n; s++) {\n    if (!mask[s] || seen[s]) continue;\n    let sp = 0; stack[sp++] = s; seen[s] = 1;\n    let minx = w, maxx = 0, miny = h, maxy = 0, cnt = 0;\n    while (sp) {\n      const c = stack[--sp], cx = c % w, cy = (c / w) | 0; cnt++;\n      if (cx < minx) minx = cx; if (cx > maxx) maxx = cx;\n      if (cy < miny) miny = cy; if (cy > maxy) maxy = cy;\n      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {\n        const nx = cx + dx, ny = cy + dy;\n        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;\n        const ni = ny * w + nx;\n        if (mask[ni] && !seen[ni]) { seen[ni] = 1; stack[sp++] = ni; }\n      }\n    }\n    comps.push({ minx, maxx, miny, maxy, cnt });\n  }\n  const grow = VCFG.erode > 0 ? 1 : 0;\n  const out = [];\n  const rmin = VCFG.minTiles * ppt, rmax = VCFG.maxTiles * ppt;\n  for (const c of comps) {\n    const bw = c.maxx - c.minx + 1 + 2 * grow, bh = c.maxy - c.miny + 1 + 2 * grow;\n    if (bw < 2 * rmin * 0.7 || bh < 2 * rmin * 0.7) continue;\n    if (bw > 2 * rmax * 2 || bh > 2 * rmax * 2) continue;\n    const fill = c.cnt / (bw * bh);\n    const aspect = Math.max(bw, bh) / Math.min(bw, bh);\n    if (fill > 0.65 && aspect > VCFG.maxFillAspect) continue;\n    const mx = (c.minx + c.maxx) / 2, my = (c.miny + c.maxy) / 2;\n    if (aspect < VCFG.circleAspect) {\n      out.push({ cx: mx, cy: my, r: Math.max(bw, bh) / 2 });\n    } else if (aspect < VCFG.splitAspect) {\n      const r = Math.min(bw, bh) / 2;\n      const k = Math.max(2, Math.round(Math.max(bw, bh) / (2 * r)));\n      for (let i = 0; i < k; i++) {\n        const t = i / (k - 1);\n        if (bw >= bh) out.push({ cx: c.minx - grow + r + t * (bw - 2 * r), cy: my, r });\n        else out.push({ cx: mx, cy: c.miny - grow + r + t * (bh - 2 * r), r });\n      }\n    }\n  }\n  return out;\n}\n\nfunction wallProbeFactory(f, ppt, cxs, cys) {\n  const { data, w, h } = f;\n  const bodyRadius = 0.47 + VCFG.wallMargin;\n  const perimeter = [[0, 0], [1, 0], [SQ, SQ], [0, 1], [-SQ, SQ], [-1, 0], [-SQ, -SQ], [0, -1], [SQ, -SQ]];\n  return (tx, ty) => {\n    for (const [ox, oy] of perimeter) {\n      const x = Math.round(cxs + (tx + ox * bodyRadius) * ppt);\n      const y = Math.round(cys + (ty + oy * bodyRadius) * ppt);\n      if (x < 3 || y < 3 || x >= w - 3 || y >= h - 3) return true;\n      const i = (y * w + x) * 4;\n      if (isOutside(data[i], data[i + 1], data[i + 2])) return true;\n    }\n    return false;\n  };\n}\n\nreturn { VCFG, detect, wallProbeFactory };\n";
+  const VisionMod = {
+    version: -1, source: '', impl: null, lastError: '',
+    compile(code) {
+      const bad = stripComments(code).match(BRAIN_FORBIDDEN);
+      if (bad) throw new Error('token proibido na visao: ' + bad[0]);
+      const out = new Function('lib', code)({ SQ, clamp });
+      if (!out || typeof out.detect !== 'function' || typeof out.wallProbeFactory !== 'function') throw new Error('vision.js precisa devolver { VCFG, detect, wallProbeFactory }');
+      return out;
+    },
+    install(code, version, source) {
+      const out = this.compile(code);
+      const w = 64, h = 48, data = new Uint8ClampedArray(w * h * 4).fill(248);
+      for (let y = 18; y < 30; y++) for (let x = 26; x < 38; x++) { const i = (y * w + x) * 4; data[i] = 30; data[i + 1] = 30; data[i + 2] = 30; }
+      const blobs = out.detect({ data, w, h }, 12);
+      if (!Array.isArray(blobs)) throw new Error('detect() precisa devolver uma lista');
+      const probe = out.wallProbeFactory({ data, w, h }, 12, w / 2, h / 2);
+      if (typeof probe !== 'function') throw new Error('wallProbeFactory() precisa devolver uma funcao');
+      probe(0, 0);
+      this.impl = out; this.version = version; this.source = source; this.lastError = '';
+      console.info('[Evades AI] visao v' + version + ' instalada (' + source + ')');
+    },
+    async poll() {
+      try {
+        const r = await fetch(location.origin + '/api/vision?have=' + this.version, { cache: 'no-store' });
+        if (!r.ok) return;
+        const j = await r.json();
+        if (!j || typeof j.code !== 'string' || j.version === this.version) return;
+        try { this.install(j.code, j.version, 'servidor'); }
+        catch (e) {
+          this.lastError = String(e && e.message || e);
+          fetch(location.origin + '/api/brain-error', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ module: 'vision', version: j.version, error: this.lastError }) }).catch(() => {});
+          this.version = j.version;
+        }
+      } catch (_) { /* servidor fora do ar: segue com a visao atual */ }
+    },
+    startPolling() { this.poll(); setInterval(() => this.poll(), 3000); },
+  };
+  try { VisionMod.install(FALLBACK_VISION, 0, 'embutido'); }
+  catch (e) { console.error('[Evades AI] visao embutida invalida', e); }
+
+  /* Adaptador SANDBOX (leitura de memoria) removido na v5: a Jogadora decide so por pixels. */
+
+  /* ====================================================================
+   *  ADAPTADOR 2: VISAO (pixels)
+   * ==================================================================== */
+  const Vision = {
+    name: 'visao',
+    canvas: null, off: null, octx: null,
+    pxPerTile: 0, lastCal: 0,
+    prev: [], lastCmd: [0, 0], speedOverride: 0, autoSpeed: 0,
+    travelDistance: 0, heading: { x: 1, y: 0 },
+    stalledSince: 0, lastHeadingChange: -Infinity,
+    motion: { x: 0, y: 0, xValid: false, yValid: false },
+    debugBoxes: [],
+    available() { return !!this.findCanvas(); },
+    findCanvas() {
+      if (this.canvas && document.contains(this.canvas)) return this.canvas;
+      let best = null, area = 0;
+      for (const c of document.querySelectorAll('canvas')) {
+        const a = c.width * c.height;
+        if (a > area && c.width >= 400) { area = a; best = c; }
+      }
+      this.canvas = best; return best;
+    },
+    grab() {
+      const c = this.findCanvas(); if (!c) return null;
+      const R = CFG.visionRoi;
+      const sx = Math.floor(c.width * R.x), sy = Math.floor(c.height * R.y);
+      const sw = Math.floor(c.width * R.w), sh = Math.floor(c.height * R.h);
+      if (!this.off) { this.off = document.createElement('canvas'); this.octx = this.off.getContext('2d', { willReadFrequently: true }); }
+      const scale = Math.min(1, CFG.visionMaxWidth / sw);
+      const width = Math.max(1, Math.round(sw * scale)), height = Math.max(1, Math.round(sh * scale));
+      if (this.off.width !== width) this.off.width = width;
+      if (this.off.height !== height) this.off.height = height;
+      try {
+        this.octx.drawImage(c, sx, sy, sw, sh, 0, 0, width, height);
+        const img = this.octx.getImageData(0, 0, width, height);
+        return {
+          data: img.data, w: width, h: height, sx: sx * scale, sy: sy * scale,
+          cw: c.width * scale, ch: c.height * scale, scale,
+        };
+      } catch (e) { return null; }
+    },
+    calibrate(f) {
+      const { data, w, h } = f;
+      const colMean = new Float32Array(w), rowMean = new Float32Array(h);
+      for (let y = 0; y < h; y += 2) {
+        for (let x = 0; x < w; x += 1) {
+          const i = (y * w + x) * 4;
+          const l = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          colMean[x] += l; rowMean[y] += l;
+        }
+      }
+      const highpass = (arr) => {
+        const n = arr.length, out = new Float32Array(n), W = 31, half = W >> 1;
+        const pre = new Float64Array(n + 1);
+        for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + arr[i];
+        for (let i = 0; i < n; i++) {
+          const lo = Math.max(0, i - half), hi = Math.min(n, i + half + 1);
+          out[i] = arr[i] - (pre[hi] - pre[lo]) / (hi - lo);
+        }
+        return out;
+      };
+      const period = (raw) => {
+        const arr = highpass(raw), n = arr.length;
+        let r0 = 0; for (let i = 0; i < n; i++) r0 += arr[i] * arr[i];
+        if (r0 < 1e-6) return 0;
+        const MAXLAG = 110, r = new Float64Array(MAXLAG + 2);
+        for (let lag = 6; lag <= MAXLAG + 1; lag++) {
+          let sum = 0; for (let i = 0; i + lag < n; i++) sum += arr[i] * arr[i + lag];
+          r[lag] = sum / r0;
+        }
+        const peaks = []; let top = 0;
+        for (let lag = 10; lag <= MAXLAG; lag++) {
+          if (r[lag] > r[lag - 1] && r[lag] >= r[lag + 1]) { peaks.push(lag); top = Math.max(top, r[lag]); }
+        }
+        if (!peaks.length || top < 0.05) return 0;
+        for (const lag of peaks) if (r[lag] >= 0.6 * top) return lag;
+        return 0;
+      };
+      const pc = period(colMean), pr = period(rowMean);
+      let est = 0;
+      if (pc && pr && Math.abs(pc - pr) <= 2) est = (pc + pr) / 2;
+      else est = pc || pr;
+      if (est >= 8 && est <= 100) {
+        this.votes = this.votes || [];
+        this.votes.push(est); if (this.votes.length > 5) this.votes.shift();
+        const sorted = [...this.votes].sort((x, y) => x - y);
+        const med = sorted[sorted.length >> 1];
+        const agree = this.votes.filter(v => Math.abs(v - med) <= 2).length;
+        if (agree >= 3 || !this.pxPerTile) this.pxPerTile = med;
+      }
+      this._gridColMean = colMean; this._gridRowMean = rowMean; this._gridHighpass = highpass;
+    },
+    estimateScroll(f, ppt, dt) {
+      this.motion = { x: 0, y: 0, xValid: false, yValid: false };
+      if (!this._gridColMean || !this._prevColMean || dt <= 0.01 || dt > 0.3) {
+        this._prevColMean = this._gridColMean; this._prevRowMean = this._gridRowMean;
+        return;
+      }
+      const hp = this._gridHighpass;
+      const search = (cur, prev) => {
+        if (!cur || !prev || cur.length !== prev.length) return null;
+        const a = hp(cur), b = hp(prev);
+        const n = a.length, maxShift = Math.min(Math.round(ppt * 1.4), Math.floor(n / 3));
+        let bestShift = 0, bestScore = -Infinity;
+        for (let shift = -maxShift; shift <= maxShift; shift++) {
+          let s = 0, cnt = 0;
+          for (let i = 0; i < n; i++) {
+            const j = i + shift; if (j < 0 || j >= n) continue;
+            s += a[i] * b[j]; cnt++;
+          }
+          if (cnt < n * 0.5) continue;
+          s /= cnt;
+          if (s > bestScore) { bestScore = s; bestShift = shift; }
+        }
+        return bestScore > 0 ? bestShift : null;
+      };
+      const sx = search(this._gridColMean, this._prevColMean);
+      const sy = search(this._gridRowMean, this._prevRowMean);
+      this._prevColMean = this._gridColMean; this._prevRowMean = this._gridRowMean;
+      const vx = sx !== null ? sx / dt / ppt : null, vy = sy !== null ? sy / dt / ppt : null;
+      if (vx === null && vy === null) return;
+      const speed = Math.hypot(vx || 0, vy || 0);
+      if (!(speed < CFG.visionPlayerSpeed * 2.5)) return;
+      this.motion = { x: vx || 0, y: vy || 0, xValid: sx !== null, yValid: sy !== null };
+      const progress = Math.max(0, vx * this.heading.x + vy * this.heading.y);
+      if (progress > 0.3) this.travelDistance += progress * dt;
+      if (!(speed > 0.3)) return;
+      const [cx, cy] = this.lastCmd;
+      if (Math.hypot(cx, cy) < 0.3) return;
+      this.speedSamples = this.speedSamples || [];
+      this.speedSamples.push(speed); if (this.speedSamples.length > 8) this.speedSamples.shift();
+      const s2 = [...this.speedSamples].sort((a, b) => a - b);
+      this.autoSpeed = s2[s2.length >> 1];
+    },
+    detect(f, ppt) { return VisionMod.impl.detect(f, ppt); },
+    wallProbeFactory(f, ppt, cxs, cys) { return VisionMod.impl.wallProbeFactory(f, ppt, cxs, cys); },
+    /* Cores perto do jogador e se a visao as marcou como inimigo (vai para a Examinadora na morte). */
+    sampleColors(f, ppt, pcx, pcy, now) {
+      if (now - (this.colorAt || 0) < 100) return;
+      this.colorAt = now;
+      const R = 5 * ppt, hist = new Map(), { data, w, h } = f;
+      const mark = new Uint8Array(w * h);
+      for (const b of this.lastBlobs || []) {
+        const r = b.r + 1;
+        for (let y = Math.max(0, Math.floor(b.cy - r)); y <= Math.min(h - 1, Math.ceil(b.cy + r)); y++)
+          for (let x = Math.max(0, Math.floor(b.cx - r)); x <= Math.min(w - 1, Math.ceil(b.cx + r)); x++)
+            if ((x - b.cx) ** 2 + (y - b.cy) ** 2 <= r * r) mark[y * w + x] = 1;
+      }
+      for (let y = Math.max(0, Math.floor(pcy - R)); y < Math.min(h, pcy + R); y += 2)
+        for (let x = Math.max(0, Math.floor(pcx - R)); x < Math.min(w, pcx + R); x += 2) {
+          const d2 = (x - pcx) ** 2 + (y - pcy) ** 2;
+          if (d2 > R * R || d2 < (0.6 * ppt) ** 2) continue;
+          const i = (y * w + x) * 4, k = ((data[i] >> 4) << 8) | ((data[i + 1] >> 4) << 4) | (data[i + 2] >> 4);
+          const e = hist.get(k) || [0, 0]; e[mark[y * w + x]]++; hist.set(k, e);
+        }
+      const rows = [...hist.entries()].map(([k, [no, yes]]) => ({ rgb: [((k >> 8) & 15) * 16 + 8, ((k >> 4) & 15) * 16 + 8, (k & 15) * 16 + 8], n: no + yes, inimigo: Math.round(yes / (no + yes) * 100) / 100 }))
+        .sort((a, b) => b.n - a.n).slice(0, 14);
+      this.colorHist = this.colorHist || [];
+      this.colorHist.push({ t: Math.round(now), rows }); if (this.colorHist.length > 6) this.colorHist.shift();
+    },
+    read() {
+      const f = this.grab(); if (!f) return null;
+      const now = performance.now();
+      const calNow = !CFG.visionPxPerTile && (!this.pxPerTile || (this.votes || []).length < 4 || now - this.lastCal > 5000);
+      if (calNow && now - this.lastCal > 250) { this.calibrate(f); this.lastCal = now; }
+      const ppt = CFG.visionPxPerTile ? CFG.visionPxPerTile * f.scale : (this.pxPerTile || 32 * f.scale);
+      if (!calNow) {
+        const { data, w, h } = f;
+        const colMean = new Float32Array(w), rowMean = new Float32Array(h);
+        for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          const l = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          colMean[x] += l; rowMean[y] += l;
+        }
+        this._gridColMean = colMean; this._gridRowMean = rowMean;
+      }
+      const scrollDt = this.lastScrollT ? (now - this.lastScrollT) / 1000 : 0;
+      this.estimateScroll(f, ppt, scrollDt); this.lastScrollT = now;
+      const blobs = this.detect(f, ppt);
+      this.lastBlobs = blobs;
+
+      const pcx = f.cw / 2 - f.sx, pcy = f.ch / 2 - f.sy;
+      const speed = this.speedOverride || this.autoSpeed || CFG.visionPlayerSpeed;
+      const pvx = this.motion.xValid ? this.motion.x : this.lastCmd[0] * speed;
+      const pvy = this.motion.yValid ? this.motion.y : this.lastCmd[1] * speed;
+
+      const cur = [];
+      for (const b of blobs) {
+        const rx = (b.cx - pcx) / ppt, ry = (b.cy - pcy) / ppt, r = b.r / ppt;
+        // v5.4: bolha centrada na propria Jogadora (corpo, aura, nome) nao e inimigo, de qualquer tamanho
+        const dc = Math.hypot(rx, ry);
+        if (r < 0.16 || dc < 0.6 || dc < 0.3 * r) continue;
+        cur.push({ x: rx, y: ry, r: r + CFG.visionRadiusPadding });
+      }
+
+      try { this.sampleColors(f, ppt, pcx, pcy, now); } catch (_) {}
+      trackTargets(cur, this.prev, this.prevT, now, pvx, pvy);
+      this.prev = cur.map(c => ({ x: c.x, y: c.y, r: c.r, vx: c.vx, vy: c.vy, hasV: !!c.hasV })); this.prevT = now;
+      this.debugBoxes = blobs.map(b => ({ x: b.cx + f.sx, y: b.cy + f.sy, r: b.r, cw: f.cw, ch: f.ch }));
+
+      return {
+        p: { x: 0, y: 0, r: 0.47, v: speed },
+        enemies: cur, bounds: null, enemyBounds: null, forbidden: [], safe: [],
+        goal: { x: 40 * this.heading.x, y: 40 * this.heading.y },
+        travelDistance: this.travelDistance,
+        wallProbe: this.wallProbeFactory(f, ppt, pcx, pcy),
+        debug: {
+          ppt: ppt.toFixed(1), blobs: blobs.length, visao: 'v' + VisionMod.version, cerebro: 'v' + Brain.version,
+          v: speed.toFixed(1) + (this.speedOverride ? '(manual)' : this.autoSpeed ? '(auto)' : '(padrao)'),
+          heading: this.heading.x.toFixed(2) + ',' + this.heading.y.toFixed(2),
+        },
+      };
+    },
+
+    readAttributes() {
+      const f = this.grab(); if (!f) return null;
+      const now = performance.now();
+      if (now - upgradeAttrLastRead < CFG.visionAttrCooldownMs) return null;
+
+      const R = CFG.visionAttrRoi;
+      const sx = Math.floor(f.cw * R.x), sy = Math.floor(f.ch * R.y);
+      const sw = Math.floor(f.cw * R.w), sh = Math.floor(f.ch * R.h);
+      if (!this.attrOff) { this.attrOff = document.createElement('canvas'); this.attrOctx = this.attrOff.getContext('2d', { willReadFrequently: true }); }
+      const scale = Math.min(1, CFG.visionMaxWidth / sw);
+      const width = Math.max(1, Math.round(sw * scale)), height = Math.max(1, Math.round(sh * scale));
+      if (this.attrOff.width !== width) this.attrOff.width = width;
+      if (this.attrOff.height !== height) this.attrOff.height = height;
+
+      try {
+        const attrData = this._extractAttrROI(f, sx, sy, sw, sh, scale);
+        if (!attrData) return null;
+
+        const { data, w, h } = attrData;
+        const colDark = new Uint32Array(w);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const i = (y * w + x) * 4;
+            const r = data[i], g = data[i + 1], b = data[i + 2];
+            const l = 0.299 * r + 0.587 * g + 0.114 * b;
+            if (l > 140) colDark[x]++;
+          }
+        }
+
+        const blocks = [];
+        let inBlock = false, blockStart = 0;
+        for (let x = 0; x < w; x++) {
+          if (colDark[x] > h * 0.25 && !inBlock) { inBlock = true; blockStart = x; }
+          else if (colDark[x] <= h * 0.25 && inBlock) { inBlock = false; blocks.push([blockStart, x]); }
+        }
+        if (inBlock) blocks.push([blockStart, w]);
+
+        const result = { speedLvl: 0, regenLvl: 0, points: 0, blocks: blocks.length };
+        if (blocks.length >= 1) result.speedLvl = Math.min(blocks[0][1] - blocks[0][0], 99);
+        if (blocks.length >= 2) result.regenLvl = Math.min(blocks[1][1] - blocks[1][0], 99);
+        if (blocks.length >= 3) result.points = Math.min(blocks[2][1] - blocks[2][0], 99);
+
+        upgradeAttr = result;
+        upgradeAttrLastRead = now;
+        return result;
+      } catch (e) { return null; }
+    },
+
+    _extractAttrROI(f, sx, sy, sw, sh, scale) {
+      const ow = Math.max(1, Math.round(sw * scale));
+      const oh = Math.max(1, Math.round(sh * scale));
+      const out = new Uint8ClampedArray(ow * oh * 4);
+      const sxScaled = Math.round(sx * scale), syScaled = Math.round(sy * scale);
+      const swScaled = Math.round(sw * scale), shScaled = Math.round(sh * scale);
+      for (let dy = 0; dy < oh; dy++) {
+        const sy2 = syScaled + Math.round(dy / oh * shScaled);
+        if (sy2 < 0 || sy2 >= f.h) continue;
+        for (let dx = 0; dx < ow; dx++) {
+          const sx2 = sxScaled + Math.round(dx / ow * swScaled);
+          if (sx2 < 0 || sx2 >= f.w) continue;
+          const si = (sy2 * f.w + sx2) * 4;
+          const di = (dy * ow + dx) * 4;
+          out[di] = f.data[si]; out[di + 1] = f.data[si + 1];
+          out[di + 2] = f.data[si + 2]; out[di + 3] = f.data[si + 3];
+        }
+      }
+      return { data: out, w: ow, h: oh };
+    },
+  };
+
+  /* ====================================================================
+   *  ADAPTADOR 3: CAPTURA DE DESENHO (ctx.arc / drawImage)
+   * ==================================================================== */
+  const Capture = {
+    name: 'captura',
+    hooked: false, target: null, frameId: 0, lastSeenFrame: -1,
+    live: new Map(),
+    prev: [], lastCmd: [0, 0], prevT: 0, speedOverride: 0, debugBoxes: [],
+    install() {
+      if (this.hooked) return; this.hooked = true;
+      const self = this;
+      const proto = CanvasRenderingContext2D.prototype;
+      const origArc = proto.arc;
+      proto.arc = function (x, y, r) { try { self.onArc(this, x, y, r); } catch (_) {} return origArc.apply(this, arguments); };
+      const origEllipse = proto.ellipse;
+      if (origEllipse) proto.ellipse = function (x, y, rx, ry) { try { self.onArc(this, x, y, (rx + ry) / 2); } catch (_) {} return origEllipse.apply(this, arguments); };
+      const origDrawImage = proto.drawImage;
+      proto.drawImage = function () {
+        try { self.onDrawImage(this, Array.prototype.slice.call(arguments, 1)); } catch (_) {}
+        return origDrawImage.apply(this, arguments);
+      };
+      const tick = () => { this.frameId++; requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    },
+    onArc(ctx, x, y, r) {
+      const c = ctx.canvas;
+      if (!c || c !== this.target) return;
+      const maxR = Math.max(c.width, c.height) * 0.22;
+      if (!(r > 0.75 && r < maxR)) return;
+      this.push(ctx, x, y, r);
+    },
+    onDrawImage(ctx, args) {
+      const c = ctx.canvas;
+      if (!c || c !== this.target || args.length < 5) return;
+      const dx = args[args.length - 4], dy = args[args.length - 3], dW = args[args.length - 2], dH = args[args.length - 1];
+      if (!(dW > 1.8 && dH > 1.8)) return;
+      if (Math.abs(dW - dH) > Math.max(dW, dH) * 0.25) return;
+      this.push(ctx, dx + dW / 2, dy + dH / 2, Math.max(dW, dH) / 2);
+    },
+    push(ctx, x, y, r) {
+      let t; try { t = ctx.getTransform(); } catch (_) { t = null; }
+      const px = t ? t.a * x + t.c * y + t.e : x, py = t ? t.b * x + t.d * y + t.f : y;
+      const pr = t ? r * Math.hypot(t.a, t.b) : r;
+      const key = Math.round(px / 2.5) + ',' + Math.round(py / 2.5);
+      const existing = this.live.get(key);
+      if (!existing || existing.frame !== this.frameId) {
+        this.live.set(key, { x: px, y: py, r: pr, frame: this.frameId });
+      } else if (pr > existing.r) {
+        existing.r = pr;
+      }
+      this.lastSeenFrame = this.frameId;
+    },
+    findCanvas() { return Vision.findCanvas(); },
+    available() {
+      this.target = this.findCanvas();
+      if (!this.target) return false;
+      this.install();
+      return this.frameId - this.lastSeenFrame < 4 && this.live.size > 0;
+    },
+    read() {
+      const f = Vision.grab(); if (!f) return null;
+      const now = performance.now();
+      const calNow = !CFG.visionPxPerTile && (!Vision.pxPerTile || (Vision.votes || []).length < 4 || now - Vision.lastCal > 5000);
+      if (calNow && now - Vision.lastCal > 250) { Vision.calibrate(f); Vision.lastCal = now; }
+      const ppt = CFG.visionPxPerTile ? CFG.visionPxPerTile * f.scale : (Vision.pxPerTile || 32 * f.scale);
+
+      for (const [k, v] of this.live) if (this.frameId - v.frame > 2) this.live.delete(k);
+
+      const pcxRaw = f.cw / (2 * f.scale), pcyRaw = f.ch / (2 * f.scale);
+      const tilePx = ppt / f.scale;
+      const rmin = CFG.visionMinTiles * tilePx, rmax = CFG.visionMaxTiles * tilePx;
+      const cur = [];
+      for (const v of this.live.values()) {
+        const rx = (v.x - pcxRaw), ry = (v.y - pcyRaw);
+        const dc = Math.hypot(rx, ry); // v5.4: ignora a propria Jogadora (com aura) de qualquer tamanho
+        if (dc < 0.6 * tilePx || dc < 0.3 * v.r) continue;
+        if (v.r < rmin || v.r > rmax) continue;
+        cur.push({ x: rx / tilePx, y: ry / tilePx, r: v.r / tilePx });
+      }
+
+      const speed = this.speedOverride || Vision.autoSpeed || CFG.visionPlayerSpeed;
+      const pvx = this.lastCmd[0] * speed, pvy = this.lastCmd[1] * speed;
+      trackTargets(cur, this.prev, this.prevT, now, pvx, pvy);
+      this.prev = cur.map(c => ({ x: c.x, y: c.y, r: c.r, vx: c.vx, vy: c.vy, hasV: !!c.hasV })); this.prevT = now;
+      this.debugBoxes = cur.map(c => ({ x: pcxRaw * f.scale + c.x * ppt + f.sx, y: pcyRaw * f.scale + c.y * ppt + f.sy, r: c.r * ppt, cw: f.cw, ch: f.ch }));
+
+      return {
+        p: { x: 0, y: 0, r: 0.47, v: speed },
+        enemies: cur, bounds: null, enemyBounds: null, forbidden: [], safe: [],
+        goal: { x: 40, y: 0 },
+        wallProbe: Vision.wallProbeFactory(f, ppt, f.cw / 2 - f.sx, f.ch / 2 - f.sy),
+        debug: { ppt: ppt.toFixed(1), alvos: this.live.size, blobs: cur.length },
+      };
+    },
+  };
+
+  /* ====================================================================
+   *  LOOP PRINCIPAL + UI
+   * ==================================================================== */
+  let enabled = false, timer = null, adapter = null, showDebug = false;
+  let lastInfo = '', lastUiAt = -Infinity, decisionMs = 0;
+
+  function pickAdapter() {
+    if (Vision.available()) return Vision;
+    return null;
+  }
+
+  function tick() {
+    if (!enabled) return;
+    const begin = performance.now();
+    try { step(); } catch (error) { console.warn('[Evades AI] pausa por erro', error); setEnabled(false); }
+    decisionMs = performance.now() - begin;
+    const interval = (adapter === Vision || adapter === Capture) ? CFG.visionTickMs : CFG.tickMs;
+    if (enabled) timer = setTimeout(tick, Math.max(8, interval - decisionMs));
+  }
+  function step() {
+    adapter = pickAdapter();
+    if (!adapter) { setDirection(0, 0); setStatus('aguardando jogo...'); return; }
+    let s = null;
+    try { s = adapter.read(); } catch (e) { console.warn('[Evades AI] erro ao ler estado', e); }
+    if (!s) { releaseAll(); resetMotion(); setStatus(adapter.name + ': sem estado (menu?)'); return; }
+    const now = performance.now();
+    const key = s.key || adapter.name;
+    if (key !== contextKey) { resetMotion(); contextKey = key; }
+
+    /* ========================================================
+     *  AUTO-UPGRADE SEQUENCIAL (leitura visual da barra inferior)
+     *  Ordem: Speed(1) ate 17, depois Regen(3) ate 3, depois habilidades 4/5.
+     *  Apenas quando houver pontos disponíveis e cooldown respeitado.
+     * ======================================================== */
+    if (adapter === Vision) Upgrader.tick(now);
+
+    if (false) {
+      if (!progressSample) progressSample = { x: s.p.x, y: s.p.y, t: now };
+      if (now - progressSample.t >= 650) {
+        if (M.prevAction !== 0 && Math.hypot(s.p.x - progressSample.x, s.p.y - progressSample.y) < 0.18) M.stuckUntil = now + 400;
+        progressSample = { x: s.p.x, y: s.p.y, t: now };
+      }
+    }
+    let res = plan(s, now);
+    if (adapter === Vision) {
+      const measured = Vision.motion.xValid || Vision.motion.yValid;
+      const forwardSpeed = Vision.motion.x * Vision.heading.x + Vision.motion.y * Vision.heading.y;
+      if (res.action === 0) {
+        const fallbacks = [1, 2, 8, 3, 7, 4, 6, 5];
+        let fallback = 0, fallbackCost = Infinity;
+        for (const action of fallbacks) {
+          const [ux, uy] = DIRS[action];
+          if (s.wallProbe && s.wallProbe(ux * 1.15, uy * 1.15)) continue;
+          if (res.costs[action] < fallbackCost) {
+            fallback = action;
+            fallbackCost = res.costs[action];
+          }
+        }
+        if (fallback) {
+          res.action = fallback;
+          res.dir = DIRS[fallback];
+        }
+      }
+      if (measured && Math.hypot(Vision.heading.x, Vision.heading.y) > 0.3 && forwardSpeed < 0.8) {
+        if (!Vision.stalledSince) Vision.stalledSince = now;
+        if (now - Vision.stalledSince > 850 && now - Vision.lastHeadingChange > 1200) {
+          let alternative = -1, bestCost = Infinity;
+          for (let a = 1; a < DIRS.length; a++) {
+            if (a === M.prevAction || res.costs[a] >= CFG.collisionCost) continue;
+            if (centralCoreTraining && DIRS[a][0] < -0.6 && res.costs[0] < CFG.collisionCost * 0.5) continue;
+            if (DIRS[a][0] * Vision.heading.x + DIRS[a][1] * Vision.heading.y > 0.8) continue;
+            if (res.costs[a] < bestCost) { alternative = a; bestCost = res.costs[a]; }
+          }
+          if (alternative >= 0) {
+            Vision.heading = { x: DIRS[alternative][0], y: DIRS[alternative][1] };
+            Vision.lastHeadingChange = now; Vision.stalledSince = 0;
+            s.goal = { x: 40 * Vision.heading.x, y: 40 * Vision.heading.y };
+            M.stalledSince = 0; M.lastGoalDist = Infinity; M.lastTurnAt = -Infinity;
+            res = plan(s, now);
+          } else Vision.lastHeadingChange = now;
+        }
+      } else if (measured && forwardSpeed > 1.0) Vision.stalledSince = 0;
+    }
+    if (res.action !== M.prevAction) {
+      M.prevAction = res.action;
+      M.lastTurnAt = now;
+    }
+    const [dx, dy] = DIRS[M.prevAction];
+    setDirection(dx, dy);
+    BlackBox.push(s, res, now);
+    if (adapter === Vision) Vision.lastCmd = [dx, dy];
+    else if (adapter === Capture) Capture.lastCmd = [dx, dy];
+    lastInfo = adapter.name + ' | perfil: ' + trainingProfile + ' | inimigos: ' + s.enemies.length +
+      (s.debug ? ' | ' + Object.entries(s.debug).map(([k, v]) => k + ':' + v).join(' ') : '');
+    if (now - lastUiAt >= 100 && false && typesEl) {
+      const t = Object.entries({}).sort((a, b) => b[1] - a[1]);
+      typesEl.textContent = t.length ? t.map(([n, c]) => n + ' ×' + c).join(' · ') : '';
+      typesEl.style.display = t.length ? 'block' : 'none';
+    }
+    if (now - lastUiAt >= 100) { setStatus(lastInfo + ' | CPU: ' + decisionMs.toFixed(1) + ' ms'); lastUiAt = now; }
+    if (showDebug && (adapter === Vision || adapter === Capture)) drawDebug();
+  }
+
+  /* ====================================================================
+   *  TREINO LOCAL: caixa-preta (pixels), observador (so deathCounter/inMenu),
+   *  auto-reset e upgrades verificados por pixels da HUD.
+   * ==================================================================== */
+  const API = location.origin + '/api';
+  const postJSON = (path, body) => fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+  const r2 = v => Math.round((Number(v) || 0) * 100) / 100;
+  let userStopped = false;
+
+  /* Ultimos ~4 s do que a Jogadora VIU e DECIDIU (tudo derivado de pixels). */
+  const BlackBox = {
+    frames: [], max: 170,
+    push(s, res, now) {
+      const near = s.enemies.map(e => ({
+        x: r2(e.x), y: r2(e.y), r: r2(e.r), vx: r2(e.vx), vy: r2(e.vy),
+        d: r2(Math.hypot(e.x - s.p.x, e.y - s.p.y) - e.r - s.p.r),
+      })).sort((a, b) => a.d - b.d).slice(0, 8);
+      const walls = s.wallProbe ? [1, 2, 3, 4, 5, 6, 7, 8].map(a => (s.wallProbe(DIRS[a][0], DIRS[a][1]) ? 1 : 0)) : [];
+      this.frames.push({
+        t: Math.round(now), v: r2(s.p.v), goal: s.goal ? [r2(s.goal.x / 40), r2(s.goal.y / 40)] : [0, 0],
+        act: res.action, emg: res.emergency ? 1 : 0, clr: Number.isFinite(res.clearance) ? r2(res.clearance) : 99,
+        costs: res.costs.map(c => Math.round(Math.min(c, 9999))), walls, near,
+      });
+      if (this.frames.length > this.max) this.frames.shift();
+    },
+    dump() { const f = this.frames; this.frames = []; return f; },
+  };
+
+  /* Clipe da morte: guarda um quadro da TELA (pixels do canvas, nada da memoria do jogo)
+     a cada 0,5 s. Na morte, os ultimos ~4 s vao para o OLHEIRO (modelo de visao do Ollama). */
+  const ClipRec = {
+    every: 500, keep: 10, width: 448, frames: [], off: null, octx: null, last: 0,
+    tick(now) {
+      if (now - this.last < this.every || document.hidden) return;
+      this.last = now;
+      const c = Vision.findCanvas(); if (!c || !c.width) return;
+      try {
+        if (!this.off) { this.off = document.createElement('canvas'); this.octx = this.off.getContext('2d'); }
+        const w = this.width, h = Math.max(1, Math.round(c.height * w / c.width));
+        if (this.off.width !== w) this.off.width = w;
+        if (this.off.height !== h) this.off.height = h;
+        this.octx.drawImage(c, 0, 0, w, h);
+        const img = this.off.toDataURL('image/jpeg', 0.72).split(',')[1];
+        const act = (BlackBox.frames[BlackBox.frames.length - 1] || {}).act || 0;
+        this.frames.push({ t: Math.round(now), act, img });
+        if (this.frames.length > this.keep) this.frames.shift();
+      } catch (_) { /* canvas indisponivel: segue sem clipe */ }
+    },
+    dump(now) {
+      // descarta quadros do instante da morte (o Ravel teleporta o jogador) e manda os ~4 s antes
+      const f = this.frames.filter(x => x.t <= now - 120).slice(-8)
+        .map(x => ({ antesMs: Math.round(now - x.t), act: x.act, img: x.img }));
+      this.frames = [];
+      return f;
+    },
+  };
+  setInterval(() => ClipRec.tick(performance.now()), 100);
+
+  /* Upgrades: Speed -> Regen -> habilidades 1/2 alternadas. Nunca ativa habilidade.
+     Confirma a compra comparando pixels da HUD antes/depois (sem ler memoria). */
+  /* Upgrades: Speed -> Regen -> habilidades 1/2 alternadas. Nunca ativa habilidade.
+     Confirma a compra comparando pixels da HUD antes/depois (sem ler memoria).
+     Se uma etapa nao compra (ja no maximo ou sem pontos), tenta a seguinte; se a seguinte
+     comprar, a anterior estava no maximo e e marcada como concluida. */
+  const Upgrader = {
+    bought: { speed: 0, regen: 0, ability: 0 }, done: { speed: false, regen: false }, nextAbility: '4', phase: 'idle', at: 0,
+    sigA: null, sigB: null, key: null, kind: null, off: null, octx: null, skip: 0,
+    reset() { this.bought = { speed: 0, regen: 0, ability: 0 }; this.done = { speed: false, regen: false }; this.nextAbility = '4'; this.phase = 'idle'; this.at = 0; this.skip = 0; },
+    summary() { return { ...this.bought, speedMax: this.done.speed, regenMax: this.done.regen }; },
+    stages() {
+      const st = [];
+      if (!this.done.speed && this.bought.speed < CFG.upgradeSpeedBuys) st.push(['1', 'speed']);
+      if (!this.done.regen && this.bought.regen < CFG.upgradeRegenBuys) st.push(['3', 'regen']);
+      st.push([this.nextAbility, 'ability']);
+      return st;
+    },
+    sig() {
+      const c = Vision.findCanvas(); if (!c) return null;
+      if (!this.off) { this.off = document.createElement('canvas'); this.off.width = 160; this.off.height = 24; this.octx = this.off.getContext('2d', { willReadFrequently: true }); }
+      const R = CFG.visionAttrRoi;
+      this.octx.drawImage(c, c.width * R.x, c.height * R.y, c.width * R.w, c.height * R.h, 0, 0, 160, 24);
+      const d = this.octx.getImageData(0, 0, 160, 24).data, out = new Uint8Array(160 * 24);
+      for (let i = 0, j = 0; i < d.length; i += 4, j++) out[j] = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0;
+      return out;
+    },
+    diff(a, b) { if (!a || !b) return 0; let n = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 40) n++; return n / a.length; },
+    tick(now) {
+      if (now < this.at) return;
+      if (this.phase === 'idle') { this.sigA = this.sig(); this.phase = 'noise'; this.at = now + 200; return; }
+      if (this.phase === 'noise') {
+        this.sigB = this.sig(); this.noise = this.diff(this.sigA, this.sigB);
+        const st = this.stages();
+        if (this.skip >= st.length) this.skip = 0;
+        [this.key, this.kind] = st[this.skip];
+        const k = this.key;
+        pressUpgrade(k); upgradeHeld.add(k);
+        setTimeout(() => { releaseUpgrade(k); upgradeHeld.delete(k); }, 60);
+        this.phase = 'verify'; this.at = now + 200; return;
+      }
+      if (this.phase === 'verify') {
+        const changed = this.diff(this.sigB, this.sig());
+        if (changed > Math.max(0.004, this.noise * 2.5)) {
+          const st = this.stages();
+          for (let i = 0; i < this.skip && i < st.length; i++) if (st[i][1] !== 'ability') this.done[st[i][1]] = true;
+          this.bought[this.kind]++;
+          if (this.kind === 'ability') this.nextAbility = this.nextAbility === '4' ? '5' : '4';
+          this.skip = 0; this.phase = 'idle'; this.at = now + 250;
+        } else if (this.skip + 1 < this.stages().length) {
+          this.skip++; this.phase = 'idle'; this.at = now + 250;
+        } else { this.skip = 0; this.phase = 'idle'; this.at = now + 2500; }
+      }
+    },
+  };
+
+  /* Observador de treino: UNICOS dados externos lidos sao deathCounter e inMenu. */
+  const Observer = {
+    lastDeaths: null, lastDeathAt: performance.now(), menuSince: 0, beatAt: 0,
+    telemetry() {
+      let deaths = null, menu = null;
+      try { menu = typeof inMenu !== 'undefined' ? !!inMenu : null; } catch (_) {}
+      try { deaths = Number(game.players[0].deathCounter); } catch (_) {}
+      return { deaths: Number.isFinite(deaths) ? deaths : null, menu };
+    },
+    start() {
+      if (!centralCoreTraining) return;
+      window.addEventListener('keydown', e => {
+        if (!e.isTrusted) return;
+        if (e.key === 'F9') userStopped = true; else if (e.key === CFG.hotkey) userStopped = enabled; // apos o toggle
+      }, true);
+      setInterval(() => this.check(), 50); // 50 ms: a caixa-preta corta perto do instante da morte
+    },
+    check() {
+      const now = performance.now(), t = this.telemetry();
+      if (t.menu) {
+        if (!this.menuSince) this.menuSince = now;
+        if (now - this.menuSince > 1500 && !userStopped) this.autoReset(now);
+        return;
+      }
+      this.menuSince = 0;
+      if (!enabled && !userStopped && !document.hidden && now - (this.enableTry || 0) > 1000) { this.enableTry = now; setEnabled(true); }
+      if (now - this.beatAt > 5000) {
+        this.beatAt = now;
+        postJSON('/heartbeat', { brainVersion: Brain.version, visionVersion: VisionMod.version, aliveMs: Math.round(now - this.lastDeathAt), enabled });
+      }
+      if (t.deaths === null) return;
+      if (this.lastDeaths === null || t.deaths < this.lastDeaths) { this.lastDeaths = t.deaths; return; }
+      if (t.deaths > this.lastDeaths) { const n = t.deaths - this.lastDeaths; this.lastDeaths = t.deaths; this.onDeath(n, now); }
+    },
+    onDeath(n, now) {
+      const cfg = {}; for (const k of Object.keys(TRAINING_LIMITS)) cfg[k] = CFG[k];
+      postJSON('/death', {
+        count: n, aliveMs: Math.round(now - this.lastDeathAt), brainVersion: Brain.version, cfg,
+        heading: [r2(Vision.heading.x), r2(Vision.heading.y)], pxPerTile: r2(Vision.pxPerTile),
+        upgrades: Upgrader.summary(), visionVersion: VisionMod.version,
+        // o Ravel teleporta o jogador no mesmo instante da morte: descarta os ultimos 120 ms
+        frames: BlackBox.dump().filter(f => f.t <= now - 120),
+        colors: ((Vision.colorHist || []).filter(c => c.t <= now - 120).pop() || {}).rows || [],
+        clip: ClipRec.dump(now),
+      });
+      this.lastDeathAt = now;
+      resetMotion();
+    },
+    autoReset(now) {
+      const btn = document.getElementById('connect');
+      if (!btn) return;
+      this.menuSince = now + 4000; // evita clique repetido
+      Upgrader.reset(); this.lastDeaths = null; this.lastDeathAt = performance.now();
+      btn.click();
+      postJSON('/event', { type: 'auto-reset' });
+    },
+  };
+
+  function setEnabled(on) {
+    if (on && Bridge.mode === 'windows' && (!Bridge.ready || !Bridge.armed)) {
+      setStatus('Conecte Windows e pressione F8 no jogo antes de ligar IA.'); return;
+    }
+    if (on) {
+      const cv = gameCanvas();
+      window.focus();
+      if (cv) { if (!cv.hasAttribute('tabindex')) cv.tabIndex = -1; cv.focus({ preventScroll: true }); }
+    }
+    if (on && !VK.open) { VK.open = true; saveVK(); renderVK(); if (typeof renderVKBtn === 'function') renderVKBtn(); }
+    enabled = on;
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (on) {
+      releaseAll(); resetMotion(); contextKey = '';
+      const chosen = pickAdapter();
+      const ms = (chosen === Vision || chosen === Capture) ? CFG.visionTickMs : CFG.tickMs;
+      timer = setTimeout(tick, ms);
+    } else { releaseAll(); resetMotion(); }
+    renderButton();
+  }
+
+  let btn, panel, statusEl, dbgCanvas, vkBtn, typesEl, bridgeEl, transportEl, vkFrame;
+  function renderBridge() {
+    if (bridgeEl && bridgeEl.textContent !== Bridge.reason) bridgeEl.textContent = Bridge.reason;
+    if (transportEl) transportEl.value = Bridge.mode;
+  }
+  function mountIsolated(content, title, top) {
+    const frame = document.createElement('iframe');
+    frame.title = title;
+    frame.style.cssText = 'position:fixed;border:0;background:transparent;z-index:2147483647;' +
+      (top ? 'right:8px;top:8px;width:min(360px,98vw);height:60px' : 'left:12px;bottom:12px;width:190px;height:128px');
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument;
+    doc.body.style.cssText = 'margin:0;background:transparent;overflow:hidden';
+    content.style.position = 'relative'; content.style.top = 'auto'; content.style.right = 'auto';
+    content.style.left = 'auto'; content.style.bottom = 'auto';
+    doc.body.appendChild(content);
+    if (top) {
+      const resize = () => { frame.style.height = Math.ceil(content.getBoundingClientRect().height + 6) + 'px'; };
+      new ResizeObserver(resize).observe(content); resize();
+      doc.addEventListener('pointerdown', e => {
+        if (!e.composedPath().includes(btn) && !e.composedPath().includes(vkBtn)) setEnabled(false);
+      }, true);
+    }
+    doc.defaultView.addEventListener('keydown', e => {
+      if (e.key === 'F9') { e.preventDefault(); setEnabled(false); }
+    });
+    return frame;
+  }
+  function renderVKBtn() {
+    if (!vkBtn) return;
+    vkBtn.textContent = '⌨ ' + (VK.open ? 'ON' : 'OFF');
+    vkBtn.style.background = VK.open ? '#2563eb' : '#444';
+  }
+  function setStatus(t) { if (statusEl && statusEl.textContent !== t) statusEl.textContent = t; }
+  function renderButton() {
+    if (!btn) return;
+    btn.textContent = 'IA: ' + (enabled ? 'ON' : 'OFF');
+    btn.style.background = enabled ? '#1fa34a' : '#b3261e';
+  }
+  function drawDebug() {
+    if (!dbgCanvas) {
+      dbgCanvas = document.createElement('canvas');
+      dbgCanvas.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483646';
+      document.body.appendChild(dbgCanvas);
+    }
+    const c = Vision.findCanvas(); if (!c) return;
+    const r = c.getBoundingClientRect();
+    dbgCanvas.width = innerWidth; dbgCanvas.height = innerHeight;
+    const g = dbgCanvas.getContext('2d'); g.clearRect(0, 0, dbgCanvas.width, dbgCanvas.height);
+    g.strokeStyle = '#ff00ff'; g.lineWidth = 2;
+    const boxes = adapter === Capture ? Capture.debugBoxes : Vision.debugBoxes;
+    for (const b of boxes) {
+      const k = r.width / b.cw;
+      g.beginPath(); g.arc(r.left + b.x * k, r.top + b.y * k, b.r * k, 0, Math.PI * 2); g.stroke();
+    }
+  }
+  function buildUI() {
+    panel = document.createElement('div');
+    panel.style.cssText = 'position:fixed;right:10px;top:10px;z-index:2147483647;font:12px/1.3 system-ui,sans-serif;color:#fff;display:flex;flex-direction:column;gap:4px;align-items:flex-end;user-select:none';
+    btn = document.createElement('button');
+    btn.style.cssText = 'padding:8px 14px;font:bold 14px system-ui;color:#fff;border:0;border-radius:8px;cursor:pointer;box-shadow:0 2px 6px #0006';
+    btn.addEventListener('click', (e) => { e.stopPropagation(); setEnabled(!enabled); btn.blur(); });
+    btn.addEventListener('keydown', (e) => e.preventDefault());
+    statusEl = document.createElement('div');
+    statusEl.style.cssText = 'background:#000a;padding:3px 7px;border-radius:6px;max-width:320px;text-align:right';
+    statusEl.textContent = 'pronta';
+
+    const opts = document.createElement('div');
+    opts.style.cssText = 'background:#202428;padding:8px;border-radius:6px;display:none;flex-direction:column;gap:6px;text-align:left;width:calc(100% - 18px);box-sizing:border-box;max-height:65vh;overflow:auto';
+    const mk = (label, el) => { const l = document.createElement('label'); l.style.cssText = 'display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap'; l.append(label, el); return l; };
+    const sel = document.createElement('select');
+    const visionOption = document.createElement('option');
+    visionOption.value = 'vision';
+    visionOption.textContent = 'Modo: visao (pixels)';
+    sel.appendChild(visionOption);
+    sel.disabled = true;
+    const dbg = document.createElement('input'); dbg.type = 'checkbox';
+    dbg.addEventListener('change', () => { showDebug = dbg.checked; if (!showDebug && dbgCanvas) dbgCanvas.getContext('2d').clearRect(0, 0, dbgCanvas.width, dbgCanvas.height); });
+    const sp = document.createElement('input'); sp.type = 'number'; sp.step = '0.1'; sp.placeholder = 'auto'; sp.style.width = '60px';
+    sp.title = 'Deixe em branco: a IA mede a velocidade sozinha pelo deslizamento do chao.';
+    sp.addEventListener('change', () => { Vision.speedOverride = parseFloat(sp.value) || 0; Capture.speedOverride = parseFloat(sp.value) || 0; });
+    const ppt = document.createElement('input'); ppt.type = 'number'; ppt.step = '1'; ppt.placeholder = 'auto'; ppt.style.width = '60px';
+    ppt.addEventListener('change', () => { CFG.visionPxPerTile = parseFloat(ppt.value) || 0; Vision.pxPerTile = 0; });
+    const lay = document.createElement('select');
+    for (const [v, t] of [['wasd', 'WASD'], ['arrow', 'Setas'], ['both', 'WASD + setas']]) {
+      const o = document.createElement('option'); o.value = v; o.textContent = t; if (v === VK.layout) o.selected = true; lay.appendChild(o);
+    }
+    lay.addEventListener('change', () => { for (const d of Object.keys(KEYMAP)) release(d); held.clear(); VK.layout = lay.value; saveVK(); renderVK(); });
+    const ag = document.createElement('input'); ag.type = 'range'; ag.min = '0'; ag.max = '1'; ag.step = '0.05'; ag.value = CFG.aggression; ag.style.width = '90px';
+    if (trainingProfile === 'baseline') {
+      try { const v = parseFloat(localStorage.getItem('evadesAI.aggr')); if (v >= 0 && v <= 1) { CFG.aggression = v; ag.value = v; } } catch (_) {}
+    }
+    ag.addEventListener('input', () => { CFG.aggression = parseFloat(ag.value); try { localStorage.setItem('evadesAI.aggr', ag.value); } catch (_) {} });
+    transportEl = document.createElement('select');
+    for (const [value, label] of [['browser', 'Teclas do navegador'], ['windows', 'Teclas nativas do Windows']]) {
+      const option = document.createElement('option'); option.value = value; option.textContent = label; transportEl.appendChild(option);
+    }
+    transportEl.addEventListener('change', () => {
+      releaseAll(); setEnabled(false); Bridge.mode = transportEl.value; renderBridge();
+    });
+    const pairing = document.createElement('input'); pairing.type = 'password'; pairing.placeholder = 'Codigo da ponte';
+    pairing.autocomplete = 'off'; pairing.style.width = '130px'; pairing.setAttribute('aria-label', 'Codigo de pareamento');
+    const connectBtn = document.createElement('button'); connectBtn.textContent = 'Conectar Windows';
+    connectBtn.addEventListener('click', () => { Bridge.connect(pairing.value); pairing.value = ''; });
+    const disconnectBtn = document.createElement('button'); disconnectBtn.textContent = 'Desconectar';
+    disconnectBtn.addEventListener('click', () => Bridge.disconnect());
+    bridgeEl = document.createElement('div'); bridgeEl.textContent = Bridge.reason; bridgeEl.style.maxWidth = '330px';
+    opts.append(mk('Saida de teclado', transportEl), mk('Pareamento local', pairing), connectBtn, disconnectBtn, bridgeEl, sel, mk('Agressividade (cauteloso -> rapido)', ag), mk('Teclas do teclado virtual', lay), mk('Mostrar deteccao (visao)', dbg), mk('Veloc. jogador (vazio = auto)', sp), mk('Pixels por tile', ppt));
+
+    const gear = document.createElement('div');
+    gear.textContent = '⚙'; gear.style.cssText = 'cursor:pointer;background:#000a;border-radius:6px;padding:1px 6px;font-size:14px';
+    gear.addEventListener('click', () => { opts.style.display = opts.style.display === 'none' ? 'flex' : 'none'; });
+
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:4px;align-items:center';
+    vkBtn = document.createElement('button');
+    vkBtn.title = 'Teclado virtual (F4). Aberto = a IA joga por ele.';
+    vkBtn.style.cssText = 'padding:8px 10px;font:bold 14px system-ui;color:#fff;border:0;border-radius:8px;cursor:pointer;box-shadow:0 2px 6px #0006';
+    vkBtn.addEventListener('click', (e) => { e.stopPropagation(); setVKOpen(!VK.open); vkBtn.blur(); });
+    vkBtn.addEventListener('keydown', (e) => e.preventDefault());
+    row.append(gear, vkBtn, btn);
+    typesEl = document.createElement('div');
+    typesEl.style.cssText = 'background:#000a;padding:3px 7px;border-radius:6px;max-width:320px;text-align:right;display:none;font-size:11px';
+    typesEl.title = 'Tipos de inimigo identificados nesta area';
+    panel.append(row, statusEl, typesEl, opts);
+    mountIsolated(panel, 'Controles da IA', true);
+    buildVK(); renderVKBtn();
+    renderButton();
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'F9' && e.isTrusted) { e.preventDefault(); setEnabled(false); }
+    else if (e.key === CFG.hotkey && e.isTrusted) { e.preventDefault(); setEnabled(!enabled); }
+    else if (e.key === CFG.keyboardHotkey && e.isTrusted) { e.preventDefault(); setVKOpen(!VK.open); }
+  }, true);
+
+  // Manter o treino ativo ao alternar para outra aba ou ferramenta; F9 desliga explicitamente.
+  window.addEventListener('pagehide', () => setEnabled(false));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) setEnabled(false);
+    else if (centralCoreTraining) setTimeout(() => { if (!enabled) setEnabled(true); }, 600);
+  });
+  document.addEventListener('focusin', e => {
+    if (e.target?.matches?.('input,textarea,[contenteditable=true]')) setEnabled(false);
+  });
+
+  window.EvadesAI = {
+    CFG, plan, sweptDistance, resetMotion, Vision, setEnabled, get enabled() { return enabled; },
+    Brain, VisionMod, BlackBox, Observer, Upgrader, M,
+    tick, step, VK, setVKOpen, setDirection, Bridge,
+    get decisionMs() { return decisionMs; },
+  };
+
+  if (document.body) buildUI(); else window.addEventListener('DOMContentLoaded', buildUI);
+  Brain.startPolling();
+  VisionMod.startPolling();
+  Observer.start();
+})();

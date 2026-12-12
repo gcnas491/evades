@@ -1,0 +1,8 @@
+{
+  "port": 8766,
+  "ollama_url": "http://127.0.0.1:11434/api/chat",
+  "model": "qwen2.5-coder:7b",
+  "ravel_dir": "../ravel-sandbox/ravel-main",
+  "examiner_enabled": true,
+  "examiner_timeout_s": 180
+}

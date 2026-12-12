@@ -1,0 +1,557 @@
+{
+ "fonte": "evades.io index.6389729e.js",
+ "inimigos": {
+  "wall_enemy": {
+   "raio": 30.0,
+   "cor": "#222222"
+  },
+  "normal_enemy": {
+   "raio": 18.0,
+   "cor": "#939393"
+  },
+  "homing_enemy": {
+   "raio": 18.0,
+   "cor": "#966e14"
+  },
+  "homing_switch_enemy": {
+   "raio": 18.0,
+   "cor": "#694d0e"
+  },
+  "dasher_enemy": {
+   "raio": 18.0,
+   "cor": "#003c66"
+  },
+  "dasher_switch_enemy": {
+   "raio": 18.0,
+   "cor": "#00243d"
+  },
+  "slowing_enemy": {
+   "raio": 18.0,
+   "cor": "#ff0000"
+  },
+  "experience_drain_enemy": {
+   "raio": 18.0,
+   "cor": "#b19cd9"
+  },
+  "enlarging_enemy": {
+   "raio": 18.0,
+   "cor": "#4d0163"
+  },
+  "draining_enemy": {
+   "raio": 18.0,
+   "cor": "#0000ff"
+  },
+  "withering_enemy": {
+   "raio": 18.0,
+   "cor": "#752656"
+  },
+  "void_drain_enemy": {
+   "raio": 18.0,
+   "cor": "#261235"
+  },
+  "gravity_enemy": {
+   "raio": 18.0,
+   "cor": "#78148c"
+  },
+  "repelling_enemy": {
+   "raio": 18.0,
+   "cor": "#7b9db2"
+  },
+  "turning_enemy": {
+   "raio": 18.0,
+   "cor": "#336600"
+  },
+  "sizing_enemy": {
+   "raio": 35.0,
+   "cor": "#f27743"
+  },
+  "sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#a05353"
+  },
+  "freezing_enemy": {
+   "raio": 2.0,
+   "cor": "#64c1b9"
+  },
+  "teleporting_enemy": {
+   "raio": 18.0,
+   "cor": "#ecc4ef"
+  },
+  "wavy_enemy": {
+   "raio": 18.0,
+   "cor": "#dd2606"
+  },
+  "wavy_switch_enemy": {
+   "raio": 18.0,
+   "cor": "#fa5336"
+  },
+  "zigzag_enemy": {
+   "raio": 18.0,
+   "cor": "#b371f2"
+  },
+  "zigzag_switch_enemy": {
+   "raio": 18.0,
+   "cor": "#e0c6f9"
+  },
+  "confectioner_enemy": {
+   "raio": 18.0,
+   "cor": "#8771f2"
+  },
+  "confectioner_switch_enemy": {
+   "raio": 18.0,
+   "cor": "#cfc6f9"
+  },
+  "zoning_enemy": {
+   "raio": 18.0,
+   "cor": "#a03811"
+  },
+  "zoning_switch_enemy": {
+   "raio": 18.0,
+   "cor": "#b35f40"
+  },
+  "spiral_enemy": {
+   "raio": 18.0,
+   "cor": "#e8b500"
+  },
+  "spiral_switch_enemy": {
+   "raio": 18.0,
+   "cor": "#f5e199"
+  },
+  "oscillating_enemy": {
+   "raio": 18.0,
+   "cor": "#869e0f"
+  },
+  "oscillating_switch_enemy": {
+   "raio": 18.0,
+   "cor": "#b6c46f"
+  },
+  "switch_enemy": {
+   "raio": 18.0,
+   "cor": "#565656"
+  },
+  "dorito_enemy": {
+   "raio": 18.0,
+   "cor": "#05dad1"
+  },
+  "dorito_switch_enemy": {
+   "raio": 18.0,
+   "cor": "#9bf0ec"
+  },
+  "penny_enemy": {
+   "raio": 18.0,
+   "cor": "#c38b32"
+  },
+  "penny_switch_enemy": {
+   "raio": 18.0,
+   "cor": "#d9b67f"
+  },
+  "infinity_enemy": {
+   "raio": 18.0,
+   "cor": "#ff69c5"
+  },
+  "infinity_switch_enemy": {
+   "raio": 18.0,
+   "cor": "#ffb4e2"
+  },
+  "liquid_enemy": {
+   "raio": 18.0,
+   "cor": "#6789ef"
+  },
+  "icicle_enemy": {
+   "raio": 18.0,
+   "cor": "#adf8ff"
+  },
+  "slippery_enemy": {
+   "raio": 5.0,
+   "cor": "#1aacbf"
+  },
+  "ice_sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#8300ff"
+  },
+  "disabling_enemy": {
+   "raio": 18.0,
+   "cor": "#a87c86"
+  },
+  "speed_sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#ff9000"
+  },
+  "regen_sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#00cc8e"
+  },
+  "radiating_bullets_enemy": {
+   "raio": 18.0,
+   "cor": "#d3134f"
+  },
+  "immune_enemy": {
+   "raio": 18.0,
+   "cor": "#000000"
+  },
+  "pumpkin_enemy": {
+   "raio": 18.0,
+   "cor": "#e26110"
+  },
+  "tree_enemy": {
+   "raio": 18.0,
+   "cor": "#4e2700"
+  },
+  "frost_giant_enemy": {
+   "raio": 30.0,
+   "cor": "#7e7cd6"
+  },
+  "snowman_enemy": {
+   "raio": 18.0,
+   "cor": "#ffffff"
+  },
+  "corrosive_enemy": {
+   "raio": 18.0,
+   "cor": "#00eb00"
+  },
+  "toxic_enemy": {
+   "raio": 18.0,
+   "cor": "#00c700"
+  },
+  "corrosive_sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#61ff61"
+  },
+  "poison_sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#8c01b7"
+  },
+  "magnetic_reduction_enemy": {
+   "raio": 18.0,
+   "cor": "#bd67d2"
+  },
+  "magnetic_nullification_enemy": {
+   "raio": 18.0,
+   "cor": "#642374"
+  },
+  "positive_magnetic_sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#ff3852"
+  },
+  "negative_magnetic_sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#a496ff"
+  },
+  "residue_enemy": {
+   "raio": 18.0,
+   "cor": "#675327"
+  },
+  "fire_trail_enemy": {
+   "raio": 18.0,
+   "cor": "#cf5504"
+  },
+  "ice_ghost_enemy": {
+   "raio": 18.0,
+   "cor": "#be89ff"
+  },
+  "poison_ghost_enemy": {
+   "raio": 18.0,
+   "cor": "#590174"
+  },
+  "positive_magnetic_ghost_enemy": {
+   "raio": 18.0,
+   "cor": "#e3001e"
+  },
+  "negative_magnetic_ghost_enemy": {
+   "raio": 18.0,
+   "cor": "#6f59ff"
+  },
+  "wind_ghost_enemy": {
+   "raio": 18.0,
+   "cor": "#9de3c6"
+  },
+  "lunging_enemy": {
+   "raio": 18.0,
+   "cor": "#c88250"
+  },
+  "lava_enemy": {
+   "raio": 18.0,
+   "cor": "#f78306"
+  },
+  "gravity_ghost_enemy": {
+   "raio": 18.0,
+   "cor": "#78148c"
+  },
+  "repelling_ghost_enemy": {
+   "raio": 18.0,
+   "cor": "#7b9db2"
+  },
+  "star_enemy": {
+   "raio": 18.0,
+   "cor": "#faf46e"
+  },
+  "grass_enemy": {
+   "raio": 18.0,
+   "cor": "#75eb26"
+  },
+  "seedling_enemy": {
+   "raio": 18.0,
+   "cor": "#259c55"
+  },
+  "flower_enemy": {
+   "raio": 18.0,
+   "cor": "#e8e584"
+  },
+  "glowy_enemy": {
+   "raio": 18.0,
+   "cor": "#ede658"
+  },
+  "firefly_enemy": {
+   "raio": 18.0,
+   "cor": "#f0841f"
+  },
+  "mist_enemy": {
+   "raio": 18.0,
+   "cor": "#b686db"
+  },
+  "phantom_enemy": {
+   "raio": 18.0,
+   "cor": "#86d7db"
+  },
+  "cybot_enemy": {
+   "raio": 15.0,
+   "cor": "#926be3"
+  },
+  "eabot_enemy": {
+   "raio": 30.0,
+   "cor": "#b07331"
+  },
+  "wabot_enemy": {
+   "raio": 30.0,
+   "cor": "#319bb0"
+  },
+  "fibot_enemy": {
+   "raio": 30.0,
+   "cor": "#e88409"
+  },
+  "aibot_enemy": {
+   "raio": 30.0,
+   "cor": "#00b585"
+  },
+  "wind_sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#9de3c6"
+  },
+  "sand_enemy": {
+   "raio": 18.0,
+   "cor": "#d5ae7f"
+  },
+  "sandrock_enemy": {
+   "raio": 18.0,
+   "cor": "#a57a6d"
+  },
+  "quicksand_enemy": {
+   "raio": 18.0,
+   "cor": "#6c541e"
+  },
+  "crumbling_enemy": {
+   "raio": 18.0,
+   "cor": "#bd9476"
+  },
+  "radar_enemy": {
+   "raio": 18.0,
+   "cor": "#c90000"
+  },
+  "barrier_enemy": {
+   "raio": 18.0,
+   "cor": "#29ffc6"
+  },
+  "speed_ghost_enemy": {
+   "raio": 18.0,
+   "cor": "#fca330"
+  },
+  "regen_ghost_enemy": {
+   "raio": 18.0,
+   "cor": "#32e3ae"
+  },
+  "cactus_enemy": {
+   "raio": 18.0,
+   "cor": "#5b8e28"
+  },
+  "cycling_enemy": {
+   "raio": 18.0,
+   "cor": "#91bbff"
+  },
+  "icbot_enemy": {
+   "raio": 30.0,
+   "cor": "#1bc8e3"
+  },
+  "elbot_enemy": {
+   "raio": 30.0,
+   "cor": "#daff1f"
+  },
+  "plbot_enemy": {
+   "raio": 30.0,
+   "cor": "#18ed3f"
+  },
+  "mebot_enemy": {
+   "raio": 30.0,
+   "cor": "#b55b31"
+  },
+  "libot_enemy": {
+   "raio": 30.0,
+   "cor": "#fff9bd"
+  },
+  "dabot_enemy": {
+   "raio": 30.0,
+   "cor": "#3d006e"
+  },
+  "sparking_enemy": {
+   "raio": 18.0,
+   "cor": "#ffbe6e"
+  },
+  "thunderbolt_enemy": {
+   "raio": 18.0,
+   "cor": "#f4ff8c"
+  },
+  "static_enemy": {
+   "raio": 18.0,
+   "cor": "#f5a462"
+  },
+  "electrical_enemy": {
+   "raio": 18.0,
+   "cor": "#2fded7"
+  },
+  "powered_enemy": {
+   "raio": 18.0,
+   "cor": "#c2c2c2"
+  },
+  "prediction_sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#d14f84"
+  },
+  "ring_sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#b5deeb"
+  },
+  "charging_enemy": {
+   "raio": 18.0,
+   "cor": "#374037"
+  },
+  "lead_sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#788898"
+  },
+  "stalactite_enemy": {
+   "raio": 18.0,
+   "cor": "#302519"
+  },
+  "blocking_enemy": {
+   "raio": 18.0,
+   "cor": "#bf5213"
+  },
+  "force_sniper_a_enemy": {
+   "raio": 18.0,
+   "cor": "#0a5557"
+  },
+  "force_sniper_b_enemy": {
+   "raio": 18.0,
+   "cor": "#914d83"
+  },
+  "wacky_wall_enemy": {
+   "raio": 18.0,
+   "cor": "#332233"
+  },
+  "flaming_enemy": {
+   "raio": 18.0,
+   "cor": "#aa2f2f"
+  },
+  "stumbling_enemy": {
+   "raio": 18.0,
+   "cor": "#7d487f"
+  },
+  "disarming_enemy": {
+   "raio": 18.0,
+   "cor": "#a377a3"
+  },
+  "lurching_enemy": {
+   "raio": 18.0,
+   "cor": "#5d4d5d"
+  },
+  "infectious_enemy": {
+   "raio": 18.0,
+   "cor": "#eb00eb"
+  },
+  "mutating_enemy": {
+   "raio": 8.0,
+   "cor": "#211513"
+  },
+  "vengeful_soul_enemy": {
+   "raio": 18.0,
+   "cor": "#96b1b3"
+  },
+  "lost_soul_enemy": {
+   "raio": 18.0,
+   "cor": "#bed0d1"
+  },
+  "blind_enemy": {
+   "raio": 18.0,
+   "cor": "#96c6ec"
+  },
+  "ninja_star_sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#dedede"
+  },
+  "summoner_enemy": {
+   "raio": 18.0,
+   "cor": "#91bbff"
+  },
+  "slasher_enemy": {
+   "raio": 18.0,
+   "cor": "#363636"
+  },
+  "lotus_flower_enemy": {
+   "raio": 18.0,
+   "cor": "#dedede"
+  },
+  "void_crawler_enemy": {
+   "raio": 18.0,
+   "cor": "#1c0a2d"
+  },
+  "void_swarm_enemy": {
+   "raio": 18.0,
+   "cor": "#393042"
+  },
+  "void_sniper_enemy": {
+   "raio": 18.0,
+   "cor": "#40144b"
+  },
+  "dripping_enemy": {
+   "raio": 18.0,
+   "cor": "#100812"
+  },
+  "superstar_enemy": {
+   "raio": 30.0,
+   "cor": "#ffffff"
+  },
+  "growing_enemy": {
+   "raio": 30.0,
+   "cor": "#be4db2"
+  },
+  "crystal_giant_enemy": {
+   "raio": 30.0,
+   "cor": "#c0297a"
+  },
+  "crystal_ghost_enemy": {
+   "raio": 18.0,
+   "cor": "#c0297a"
+  },
+  "enforcing_enemy": {
+   "raio": 18.0,
+   "cor": "#590016"
+  },
+  "trisniper_enemy": {
+   "raio": 18.0,
+   "cor": "#63464b"
+  },
+  "multisniper_enemy": {
+   "raio": 18.0,
+   "cor": "#8a8769"
+  }
+ }
+}

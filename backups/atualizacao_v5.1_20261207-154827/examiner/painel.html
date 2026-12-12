@@ -1,0 +1,40 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Laboratorio Evades IA</title>
+<style>
+body{font:14px system-ui,sans-serif;background:#14161a;color:#e6e6e6;margin:0;padding:20px}
+h1{font-size:18px;margin:0 0 14px}h2{font-size:14px;margin:18px 0 8px;color:#9fb3c8}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.card{background:#1e2228;border-radius:8px;padding:12px}.big{font-size:22px;font-weight:600}
+.muted{color:#8a94a0;font-size:12px}table{width:100%;border-collapse:collapse;background:#1e2228;border-radius:8px}
+td,th{padding:6px 8px;border-bottom:1px solid #2a2f37;text-align:left;vertical-align:top;font-size:13px}
+button{background:#3a6df0;color:#fff;border:0;border-radius:5px;padding:4px 9px;cursor:pointer}
+a{color:#7fb0ff}.ok{color:#5fd38d}.bad{color:#ff7b72}
+</style></head><body>
+<h1>Laboratorio Evades IA <span class="muted">— Jogadora + Examinadora</span></h1>
+<p><a href="/jogo/index.html?train=1" target="_blank">Abrir o jogo em modo treino</a></p>
+<div class="grid" id="cards"></div>
+<h2>Ultimo exame</h2><div class="card" id="exam">—</div>
+<h2>Versoes do cerebro</h2><table id="hist"></table>
+<h2>Backups (rollback)</h2><table id="bk"></table>
+<h2>Eventos</h2><table id="ev"></table>
+<script>
+const esc=s=>String(s??'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function rb(v){if(!confirm('Voltar o cerebro para o conteudo da v'+v+'?'))return;
+ const r=await fetch('/api/rollback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:v})});alert(JSON.stringify(await r.json()));load();}
+async function load(){
+ const s=await (await fetch('/api/status')).json();
+ const card=(t,v,m='')=>`<div class="card"><div class="muted">${t}</div><div class="big">${esc(v)}</div><div class="muted">${esc(m)}</div></div>`;
+ cards.innerHTML=card('Cerebro no servidor','v'+s.brain_version,'no navegador: v'+(s.client_brain??'?'))+
+  card('Mortes',s.deaths,s.skipped+' so salvas como cenario')+
+  card('Examinadora',s.examiner_busy?'pensando...':'livre',s.model)+
+  card('Em observacao',s.probation?('v'+s.probation.version):'—',s.probation?('compara com v'+s.probation.prev):'')+
+  card('Vivo agora',((s.alive_ms||0)/1000).toFixed(0)+'s','heartbeat '+(s.last_heartbeat||'—'))+
+  card('Auto-resets',s.auto_resets,'');
+ const e=s.last_exam;exam.innerHTML=e?`<b class="${e.ok?'ok':'bad'}">${e.ok?'Mudanca aplicada (v'+e.versao+', '+esc(e.fonte)+')':'Sem mudanca'}</b> · morte ${esc(e.morte)} · ${esc(e.segundos)}s<br>
+  <b>Causa:</b> ${esc(e.diagnostico?.causa)} — ${esc(e.diagnostico?.texto)}<br>${e.motivo?'<b>Motivo:</b> '+esc(e.motivo)+'<br>':''}${e.teste?'<b>Teste:</b> '+esc(e.teste)+'<br>':''}
+  ${(e.tentativas||[]).map(t=>'<div class="muted">'+esc(t)+'</div>').join('')}${e.erro?'<div class="bad">'+esc(e.erro)+'</div>':''}`:'—';
+ hist.innerHTML='<tr><th>Quando</th><th>Tipo</th><th>Versao</th><th>Motivo</th></tr>'+s.history.slice().reverse().map(h=>`<tr><td>${esc(h.at)}</td><td>${esc(h.type)}</td><td>v${esc(h.from)} → v${esc(h.to)}</td><td>${esc(h.motivo)}</td></tr>`).join('');
+ bk.innerHTML=s.backups.slice().reverse().map(b=>{const v=+b.match(/brain_v(\d+)/)[1];return `<tr><td>${esc(b)}</td><td><button onclick="rb(${v})">Voltar para v${v}</button></td></tr>`}).join('');
+ ev.innerHTML=s.events.slice().reverse().map(x=>`<tr><td class="muted">${esc(x.at)}</td><td>${esc(x.msg)}</td></tr>`).join('');
+}
+load();setInterval(load,3000);
+</script></body></html>

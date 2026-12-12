@@ -1,0 +1,20 @@
+{"at": "2026-12-11T15:45:55", "tipo": "selecao", "de": "J1", "mudancas": {"gamma": 0.9, "r_parada": 1.053481}, "motivo": "nasceu da J1"}
+{"at": "2026-12-11T17:21:19", "tipo": "selecao", "de": "J1", "mudancas": {"taxa_aprendizado": 0.002, "r_parada": 0.75}, "motivo": "rodada 7: J4 fez 20.19 pontos, J1 fez 26.24"}
+{"at": "2026-12-11T17:37:13", "tipo": "selecao", "de": "J1", "mudancas": {"r_avanco": 0.15, "r_perigo": 0.03}, "motivo": "rodada 10: J4 fez 19.86 pontos, J1 fez 24.89"}
+{"at": "2026-12-11T17:43:21", "tipo": "selecao", "de": "J3", "mudancas": {"taxa_aprendizado": 0.0005, "r_parada": 0.5}, "motivo": "rodada 11: J4 fez 20.45 pontos, J3 fez 29.4"}
+{"at": "2026-12-11T17:49:12", "tipo": "selecao", "de": "J3", "mudancas": {"taxa_aprendizado": 0.0005, "r_morte": 4.5}, "motivo": "rodada 12: J4 fez 20.9 pontos, J3 fez 40.43"}
+{"at": "2026-12-11T18:15:30", "tipo": "selecao", "de": "J2", "mudancas": {"r_avanco": 0.15, "r_morte": 2.5}, "motivo": "rodada 17: J4 fez 40.29 pontos, J2 fez 57.48"}
+{"at": "2026-12-11T18:27:12", "tipo": "selecao", "de": "J1", "mudancas": {"taxa_aprendizado": 0.00025, "r_morte": 2.0}, "motivo": "rodada 18: J4 fez 19.76 pontos, J1 fez 39.34"}
+{"at": "2026-12-11T20:17:35", "tipo": "selecao", "de": "J3", "mudancas": {"taxa_aprendizado": 0.0005, "r_morte": 2.0}, "motivo": "rodada 20: J4 fez 19.91 pontos, J3 fez 30.56"}
+{"at": "2026-12-11T20:35:36", "tipo": "selecao", "de": "J3", "mudancas": {"taxa_aprendizado": 0.0005, "r_morte": 2.5}, "motivo": "rodada 21: J4 fez 20.01 pontos, J3 fez 31.62"}
+{"at": "2026-12-11T20:46:01", "tipo": "selecao", "de": "J3", "mudancas": {"taxa_aprendizado": 0.0005, "r_morte": 2.5}, "motivo": "rodada 22: J4 fez 15.65 pontos, J3 fez 21.26"}
+{"at": "2026-12-11T20:54:39", "tipo": "selecao", "de": "J3", "mudancas": {"taxa_aprendizado": 0.0005, "r_morte": 2.5}, "motivo": "rodada 25: J4 fez 20.36 pontos, J3 fez 23.98"}
+{"at": "2026-12-11T20:58:54", "tipo": "selecao", "de": "J3", "mudancas": {"taxa_aprendizado": 0.0005, "r_morte": 2.0}, "motivo": "rodada 26: J4 fez 19.54 pontos, J3 fez 32.29"}
+{"at": "2026-12-11T21:03:45", "tipo": "selecao", "de": "J2", "mudancas": {"taxa_aprendizado": 0.00025, "r_morte": 1.5}, "motivo": "rodada 27: J4 fez 19.75 pontos, J2 fez 40.41"}
+{"at": "2026-12-11T21:07:52", "tipo": "selecao", "de": "J3", "mudancas": {"taxa_aprendizado": 0.0005, "r_morte": 2.0}, "motivo": "rodada 28: J4 fez 20.07 pontos, J3 fez 45.62"}
+{"at": "2026-12-11T21:13:35", "tipo": "selecao", "de": "J1", "mudancas": {"taxa_aprendizado": 0.00025, "r_morte": 3.75}, "motivo": "rodada 29: J4 fez 20.02 pontos, J1 fez 53.69"}
+{"at": "2026-12-11T21:17:28", "tipo": "selecao", "de": "J1", "mudancas": {"r_morte": 3.75, "r_parada": 1.5}, "motivo": "rodada 30: J4 fez 21.3 pontos, J1 fez 61.6"}
+{"at": "2026-12-11T21:22:16", "tipo": "selecao", "de": "J1", "mudancas": {"r_morte": 3.75, "r_parada": 1.5}, "motivo": "rodada 31: J4 fez 19.91 pontos, J1 fez 61.15"}
+{"at": "2026-12-11T21:25:58", "tipo": "selecao", "de": "J1", "mudancas": {"r_morte": 1.5, "r_parada": 0.5}, "motivo": "rodada 32: J4 fez 20.77 pontos, J1 fez 59.27"}
+{"at": "2026-12-11T21:31:03", "tipo": "selecao", "de": "J1", "mudancas": {"r_morte": 3.75, "r_parada": 1.5}, "motivo": "rodada 33: J4 fez 26.76 pontos, J1 fez 62.23"}
+{"at": "2026-12-11T22:00:04", "tipo": "selecao", "de": "J3", "mudancas": {"taxa_aprendizado": 0.0005, "r_morte": 2.0}, "motivo": "rodada 34: J4 fez 20.8 pontos, J3 fez 57.0"}
