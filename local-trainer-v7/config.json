@@ -42,8 +42,8 @@
   "neural_versao_s": 120,
   "neural_versoes_guardar": 60,
   "neural_demos_max": 60000,
-  "jogadoras": 10,
-  "pop_rodada_vidas": 20,
+  "jogadoras": 5,
+  "pop_rodada_vidas": 10,
   "pop_bonus_area": 10.0,
   "pop_razao_troca": 0.85,
   "pop_examinadora": true,
@@ -60,5 +60,12 @@
     "127.0.0.10"
   ],
   "pop_fracao_troca": 0.25,
-  "pop_escola_max": 30000
+  "pop_escola_max": 30000,
+  "pop_rodada_max_min": 20,
+  "pop_rodada_min_vidas": 4,
+  "cur_revanches": 2,
+  "pop_trava_premios_rodadas": 10,
+  "neural_impacto_min_s": 60,
+  "pop_llm_timeout_s": 90,
+  "pop_pontos_suspeitos": 300
 }

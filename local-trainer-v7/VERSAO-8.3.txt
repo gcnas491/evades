@@ -1,0 +1,20 @@
+Laboratorio Evades IA v8.2 -> v8.3
+
+O que muda:
+  1. Pellets fora da lista de inimigos, pelo MOVIMENTO (tamanho nao e usado):
+     a Jogadora acompanha cada bolinha e mede quanto ela andou no mundo.
+     Ficou parada ~0,6 s = pellet (sai da lista). Andou = inimigo na hora.
+     Quem se mexeu rapido 3 vezes fica inimigo para sempre (dasher parado esperando nao vira pellet).
+  2. Conserto grande da medida de movimento: com Speed 17 (~16 tiles/s) a medida antiga jogava fora
+     tudo acima de 12,5 tiles/s, entao o premio de avanco quase nunca era pago. Agora a camera e
+     medida com fracao de pixel e conferida com os objetos parados da tela.
+  3. Premio de avanco so pelo trecho NOVO da area (recuar para desviar nao e castigado, e ir-e-voltar
+     no mesmo trecho nao rende premio).
+  4. Premios travados por 10 rodadas (r_avanco, r_sobreviver, r_perigo, r_morte, r_parada, r_area):
+     a selecao so testa os ajustes de aprendizado nesse tempo, para dar para medir causa e efeito.
+  5. Teste que falhou ou ja foi feito 3 vezes nao e repetido (memoria de 200 testes).
+  6. Tabela "Seu impacto como professora": ensino com menos de 1 minuto aparece como
+     "curto demais para medir" em vez de numero enganoso.
+
+Rode na pasta evades (a que tem local-trainer-v7):  py atualizar_para_v8_3.py
+Pesos, vidas, Escola, suas jogadas, a campea e o numero de Jogadoras ficam como estao.

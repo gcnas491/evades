@@ -1,4 +1,4 @@
-# enviar-github.ps1 (v2)
+# enviar-github.ps1 (v3: mostra cada arquivo)
 # Envia as mudancas do projeto para o GitHub aos poucos (em lotes pequenos).
 #  - Respeita o .gitignore
 #  - Pode ser interrompido (Ctrl+C) e executado de novo: continua de onde parou
@@ -40,7 +40,7 @@ function Confirmar($texto) {
 
 function Enviar {
     for ($t = 1; $t -le 3; $t++) {
-        git -c http.postBuffer=524288000 push -u origin HEAD | Out-Host
+        git -c http.postBuffer=524288000 push --progress -u origin HEAD | Out-Host
         if ($LASTEXITCODE -eq 0) { return $true }
         Write-Host "Falha ao enviar (tentativa $t de 3). Aguardando 10 segundos..." -ForegroundColor Yellow
         Start-Sleep -Seconds 10
@@ -109,7 +109,11 @@ $bytes = [int64]0
 $pulados = New-Object System.Collections.ArrayList
 $total = 0
 
+Write-Host ("Lendo {0} arquivos para montar os lotes..." -f $lista.Count) -ForegroundColor Cyan
+$lidos = 0
 foreach ($p in $lista) {
+    $lidos++
+    if (($lidos % 250) -eq 0) { Write-Host ("  lidos {0} de {1}" -f $lidos, $lista.Count) }
     if ($p.StartsWith('"')) { [void]$pulados.Add("$p (nome com caractere especial)"); continue }
     if ($p.EndsWith('/')) { [void]$pulados.Add("$p (pasta com outro repositorio Git dentro)"); continue }
 
@@ -163,6 +167,7 @@ if ($SoMostrar) {
 # ---------- 4) envio em lotes ----------
 $n = 0
 $totalLotes = $lotes.Count
+$feitos = 0
 foreach ($lote in $lotes) {
     $n++
     Write-Host ""
@@ -174,6 +179,19 @@ foreach ($lote in $lotes) {
     git -c core.quotepath=false ls-files | ForEach-Object { $rastreados[$_] = $true }
     $lote = @($lote | Where-Object { (Test-Path -LiteralPath $_) -or $rastreados.ContainsKey($_) })
     if ($lote.Count -eq 0) { Write-Host "Os arquivos deste lote sumiram do disco, pulando."; continue }
+
+    $i = 0
+    foreach ($arq in $lote) {
+        $i++; $feitos++
+        if (-not (Test-Path -LiteralPath $arq)) { $tipo = 'apagado'; $cor = 'DarkYellow'; $tamTxt = '' }
+        else {
+            $tipo = $(if ($rastreados.ContainsKey($arq)) { 'alterado' } else { 'novo' })
+            $cor = $(if ($tipo -eq 'novo') { 'Green' } else { 'Gray' })
+            try { $tamTxt = "{0:N0} KB" -f ((Get-Item -LiteralPath $arq -Force -ErrorAction Stop).Length / 1KB) } catch { $tamTxt = "" }
+        }
+        Write-Host ("  [{0}/{1}] {2,-8} {3}  {4}" -f $feitos, $total, $tipo, $arq, $tamTxt) -ForegroundColor $cor
+    }
+    Write-Host "  preparando o commit..." -ForegroundColor Cyan
 
     $tmp = [System.IO.Path]::GetTempFileName()
     $conteudo = (($lote -join [string][char]0) + [char]0)
@@ -193,6 +211,7 @@ foreach ($lote in $lotes) {
     git commit -q -m ("{0} - parte {1} de {2} ({3} arquivos)" -f $Mensagem, $n, $totalLotes, $lote.Count)
     if ($LASTEXITCODE -ne 0) { Falha "Nao consegui fazer o commit do lote $n." }
 
+    Write-Host "  enviando para o GitHub..." -ForegroundColor Cyan
     if (-not (Enviar)) {
         Write-Host ""
         Write-Host "Nao consegui enviar o lote $n. Nada se perdeu: rode o comando de novo e ele continua de onde parou." -ForegroundColor Yellow

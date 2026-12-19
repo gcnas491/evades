@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Laboratório v9.6 — Escola no simulador</title>
+<style>
+:root{--f:#0f1115;--c:#181b22;--b:#2a2f3a;--t:#e8eaf0;--m:#9aa3b2;--ok:#3cb44b;--ru:#e6194b;--am:#f5b041;--az:#4a9eff}
+*{box-sizing:border-box}body{margin:0;background:var(--f);color:var(--t);font:14px/1.4 system-ui,Segoe UI,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--f);display:flex;gap:10px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--b);flex-wrap:wrap}
+header h1{font-size:17px;margin:0 8px 0 0}button,select{background:#2b3140;color:var(--t);border:1px solid #3a4152;border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit;font-size:13px}
+button:hover{background:#353c4e}.pri{background:#1f6f3a;border-color:#2a8a4a}.perigo{background:#5a1f26;border-color:#7a2a33}.camp{margin-left:auto;color:var(--m);font-size:13px;text-align:right}
+nav{display:flex;gap:14px;padding:6px 16px;border-bottom:1px solid var(--b);font-size:13px;flex-wrap:wrap}nav a{color:var(--m);text-decoration:none}nav a:hover{color:var(--t)}
+main{padding:12px 16px;display:grid;gap:14px}.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:12px}
+.card{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:10px 12px;min-width:0}.card h2{font-size:14px;margin:0 0 8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pt{width:10px;height:10px;border-radius:50%;display:inline-block}canvas{width:100%;border-radius:6px;background:#000;display:block}
+.mini canvas{cursor:zoom-in}.mini.sel{outline:2px solid var(--am)}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 10px;margin-top:8px;font-size:12.5px}.nums b{display:block;font-size:15px}
+.m{color:var(--m)}.ok{color:var(--ok)}.ru{color:var(--ru)}.am{color:var(--am)}table{border-collapse:collapse;width:100%;font-size:12.5px}td,th{padding:3px 6px;border-bottom:1px solid var(--b);text-align:left;vertical-align:top}
+tr.sel td{background:#232837}.leg{font-size:12px;color:var(--m);margin-top:6px}
+pre{white-space:pre-wrap;font-size:12px;color:var(--m);margin:0;max-height:260px;overflow:auto}
+#foco{display:none}#foco.on{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px}@media(max-width:1000px){#foco.on{grid-template-columns:1fr}}
+.dec td{padding:2px 4px}.barra{height:9px;border-radius:3px;background:#555}.tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button.on{background:#3a4560;border-color:#5a6a90}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}.st{background:#11141a;border:1px solid var(--b);border-radius:8px;padding:8px 10px}
+.st .k{font-size:12px;color:var(--m)}.st .v{font-size:20px;font-weight:600;margin:2px 0}.st .s{font-size:11.5px;color:var(--m)}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}.scroll{max-height:340px;overflow:auto}
+.avisos{padding:6px 16px;display:grid;gap:4px}.avisos div{border-radius:6px;padding:6px 10px;font-size:13px;background:#3a2f12;border:1px solid #6a5420}.avisos div.ru{background:#3a1519;border-color:#7a2a33}
+.causas div{display:flex;align-items:center;gap:8px;font-size:12.5px;margin:3px 0}.causas .barra{background:var(--ru)}
+</style></head><body>
+<header><h1>Laboratório v9.6 · Escola no simulador</h1>
+<button id="bP">Pausar tudo</button><button id="bO">Desenhos: ligados</button>
+<span><select id="sTodas"></select><button id="bT">Todas recomeçam nessa área</button></span>
+<button class="pri" id="bE">Exportar campeã para o Tampermonkey</button>
+<span class="camp" id="camp">conectando…</span></header>
+<nav><a href="#jogos">Jogos</a><a href="#cerebro">Cérebro das Jogadoras</a><a href="#mortes">Mortes</a><a href="#banca">Banca e campeã</a><a href="#versoes">Versões (backups)</a><a href="#diario">Diário</a></nav>
+<div class="avisos" id="avisos"></div>
+<main>
+<section id="foco" class="card">
+ <div><h2 id="fT">Tela grande</h2><canvas id="cF" width="720" height="405"></canvas>
+  <div class="leg">Imagem inteira, do tamanho que a Jogadora lê (720×405 ou 720×450 na tela 16:10, sempre 18 px por tile). A barra azul em cima dela é a energia, que ela lê pelos pixels. <span style="color:#ff7af5">rosa</span> = o que a rede dela quer · <span style="color:#5aff8a">verde</span> = o que a Professora faria · <span style="color:#ffd24a">amarelo</span> = inimigos que a visão por pixels achou · <span style="color:#50c8ff">azul</span> = velocidade real dos inimigos (só desenho).</div></div>
+ <div><div style="display:flex;justify-content:space-between;align-items:center"><h2>Decisão agora</h2><span><select id="sLento" title="câmera lenta"><option value="1">tempo real</option><option value="0.5">0,5× (lento)</option><option value="0.25">0,25× (bem lento)</option><option value="0.1">0,1× (quadro a quadro)</option></select> <button id="bFx">Fechar ✕</button></span></div>
+  <div id="fInfo" class="m" style="font-size:12.5px;margin-bottom:6px"></div>
+  <table class="dec" id="fDec"></table>
+  <div class="leg">Nota da Professora = quanto aquela tecla deixa a Jogadora viva e avançando nos futuros que ela testou (mais alto é melhor; “morre” = em algum futuro morre). Chance da rede = quanto a Jogadora quer cada tecla.</div></div>
+</section>
+<div class="grade" id="jogos"></div>
+
+<section class="card" id="cerebro">
+ <h2>Cérebro da Jogadora <span class="tabs" id="tabs"></span></h2>
+ <div class="ctl" id="ctl">
+  <label>Fase <select id="cFase"><option value="auto">automática</option><option value="imitacao">imitação (Professora joga)</option><option value="dagger">DAgger (rede joga, Professora corrige)</option><option value="sozinha">sozinha (Professora só avalia)</option></select></label>
+  <label>Começar as vidas na área <select id="cArea"></select></label>
+  <button id="cPausa">Pausar esta</button><button id="cBanca">Mandar para a banca agora</button>
+  <button id="cMelhor">Voltar para a melhor versão</button><button class="perigo" id="cZero">Reiniciar rede</button>
+ </div>
+ <div class="stats" id="stats"></div>
+ <h2 style="margin-top:12px">Tempo vivo por vida (s)</h2><canvas id="gV" width="1100" height="200"></canvas>
+ <div class="leg"><span style="color:#8a8f9a">■</span> Professora jogando (imitação) · <span style="color:var(--az)">■</span> rede jogando com correção (DAgger) · <span style="color:var(--ok)">■</span> rede sozinha · <span class="am">linha amarela</span> = área máxima da vida (escala da direita) · ✕ vermelho = morreu</div>
+</section>
+
+<div class="grade">
+ <div class="card"><h2>A Jogadora concorda com a Professora no perigo</h2><canvas id="gC" width="560" height="200"></canvas><div class="leg">Quanto mais alto, mais ela escolhe o mesmo desvio que a Professora quando há perigo. Uma linha por Jogadora, um ponto por minuto de jogo.</div></div>
+ <div class="card"><h2>Correções da Professora por minuto (DAgger)</h2><canvas id="gK" width="560" height="200"></canvas><div class="leg">Vezes por minuto em que a Professora precisou assumir no perigo. Deve cair.</div></div>
+</div>
+
+<section class="grade" id="mortes">
+ <div class="card"><h2>Relatório de mortes <select id="mF"><option value="-1">todas</option></select></h2>
+  <div class="causas" id="causas"></div>
+  <div class="scroll" style="margin-top:8px"><table id="mT"></table></div>
+  <div class="leg">Causa: olha o último 1 s antes da morte. “Não viu” = a Professora via perigo, mas a visão por pixels não achou inimigo perto (problema de visão). “Lado errado” = viu, mas foi para outro lado (problema de decisão). “Sem saída” = nem a Professora escapou na aula.</div></div>
+ <div class="card"><h2>Filme da morte <span class="m" id="rT"></span></h2><canvas id="rep" width="360" height="202"></canvas>
+  <div class="ctl"><button id="rPlay">▶</button><input type="range" id="rS" min="0" max="0" value="0" style="flex:1"></div>
+  <div id="rInfo" class="m" style="font-size:12.5px"></div>
+  <div class="leg">Os ~4 s antes da morte, um quadro a cada 0,2 s, como a Jogadora viu. No último quadro: <span style="color:#ff5a5a">vermelho</span> = caminho dela · <span style="color:#5aff8a">verde</span> = saída que a Professora mostrou na aula.</div></div>
+</section>
+
+<section class="grade" id="banca">
+ <div class="card"><h2>Banca fixa (rede sozinha, sem ajuda)</h2><div id="bancaH"></div></div>
+ <div class="card"><h2>Último exame <span class="m" id="exT"></span></h2><div id="exame"></div></div>
+ <div class="card"><h2>Teto da Professora e currículo</h2><div id="teto"></div></div>
+ <div class="card"><h2>Corrida dos fantasmas (mesmas sementes)</h2><canvas id="gF" width="560" height="220"></canvas><div class="leg" id="fLeg">Área alcançada ao longo da prova, para as melhores versões.</div></div>
+</section>
+
+<section class="grade">
+ <div class="card" id="versoes"><h2>Versões do cérebro de <span id="vJ"></span></h2>
+  <div class="scroll"><table id="vT"></table></div>
+  <div class="leg">Cada versão que passou pela banca fica guardada em data\v9\versoes. Restaurar guarda antes a rede atual (arquivo “_antes_restaurar”), então dá para desfazer.</div></div>
+ <div class="card" id="diario"><h2>Diário</h2><pre id="log"></pre><pre id="erros" class="ru"></pre></div>
+</section>
+</main>
+<script>
+const NOMEA=['•','→','↘','↓','↙','←','↖','↑','↗'],DIR=[[0,0],[1,0],[.7071,.7071],[0,1],[-.7071,.7071],[-1,0],[-.7071,-.7071],[0,-1],[.7071,-.7071]];
+const AJ={prof:'Professora joga',dagger:'rede joga, Professora corrige',nenhuma:'sozinha (revanche da aula ou prova)'};
+let E=null,selJ=0,ultQ={};const $=id=>document.getElementById(id);
+const post=u=>fetch(u,{method:'POST'}).then(r=>r.json());
+const pct=v=>v==null?'—':Math.round(v*100)+'%',hora=t=>new Date(t).toLocaleTimeString(),fx=(v,d=1)=>v==null?'—':(+v).toFixed(d);
+for(let a=1;a<=40;a++){$('sTodas').add(new Option('área '+a,a));$('cArea').add(new Option(a,a))}
+$('bP').onclick=()=>post('/api/pausa').then(r=>$('bP').textContent=r.pausado?'Continuar':'Pausar tudo');
+$('bO').onclick=()=>post('/api/overlay').then(r=>$('bO').textContent='Desenhos: '+(r.overlay?'ligados':'desligados'));
+$('bT').onclick=()=>post('/api/todas?area='+$('sTodas').value).then(tick);
+$('bE').onclick=()=>{if(confirm('Gravar a campeã atual em local-trainer-v7/data/neural/campea.json? (a anterior vai para backup_v9)'))post('/api/exportar').then(r=>alert(r.msg))};
+const acao=(a,v)=>post(`/api/jogadora?j=${selJ}&acao=${a}${v!=null?'&v='+encodeURIComponent(v):''}`).then(r=>{if(r&&r.ok===false)alert(r.msg);tick()});
+$('cFase').onchange=e=>acao('fase',e.target.value);$('cArea').onchange=e=>acao('area',e.target.value);
+$('cPausa').onclick=()=>acao('pausar');$('cBanca').onclick=()=>acao('banca');
+$('cMelhor').onclick=()=>{if(confirm('Trocar a rede desta Jogadora pela versão com a melhor nota na banca? A atual fica guardada.'))acao('melhor')};
+$('cZero').onclick=()=>{if(confirm('Apagar o que esta Jogadora aprendeu e começar uma rede nova (volta para a imitação)? A atual fica guardada em data\\v9\\versoes.'))acao('reiniciar_rede')};
+$('bFx').onclick=()=>post('/api/foco?k=-1').then(tick);
+$('sLento').onchange=e=>post('/api/lento?f='+e.target.value);
+function avisos(){const V=E.v96||{};let h='';if(V.campeaEsperando)h+='<div>A campeã antiga está refazendo a prova na banca nova (faixas '+V.faixas.join(', ')+'). Até terminar, nenhuma troca de campeã.</div>';
+for(const a of (V.alertas||[]).filter(a=>Date.now()-a.t<6*3600e3).slice(0,4))h+=`<div class="${a.nivel==='ru'?'ru':''}">${hora(a.t)} · ${a.txt}</div>`;$('avisos').innerHTML=h;
+if(V.lento!=null&&document.activeElement!==$('sLento'))$('sLento').value=String(V.lento)}
+function tetoCard(){const V=E.v96||{},T=V.teto;let h='';
+if(!T)h+='<p class="m">Ainda não medido. Com a escola parada ou rodando, abra outro terminal na pasta evades e rode <code>node v9\\teto_professora.js</code> (uns 10–20 min). Mostra em quais áreas nem a Professora passa.</p>';
+else{h+='<div class="scroll" style="max-height:220px"><table><tr><th>área</th><th>passou</th><th>caiu</th><th>morreu</th><th></th></tr>';
+for(const [a,v] of Object.entries(T.areas).sort((x,y)=>x[0]-y[0])){const ruim=v.provas&&v.falhas/v.provas>=.5;h+=`<tr><td>${a}</td><td>${v.passou}/${v.provas}</td><td>${v.quedas}</td><td>${v.mortes}</td><td>${ruim?'<span class="ru">sem professor</span>':'<span class="ok">ok</span>'}</td></tr>`}
+h+=`</table></div><p class="m">medido ${new Date(T.t).toLocaleString()}. Nas áreas “sem professor” os exemplos valem ${Math.round(100*0.3)}% e o currículo manda menos vidas.</p>`}
+h+='<p style="margin-top:8px"><b>Currículo por falha</b> · '+Math.round((V.curriculoFrac||0)*100)+'% das vidas começam em: '+(V.curriculo&&V.curriculo.length?V.curriculo.map(c=>'área '+c.a+' ('+Math.round(c.w*100)+'%)').join(', '):'<span class="m">ainda sem mortes suficientes (o resto começa na área escolhida)</span>')+'</p>';
+h+='<p class="m">Painel '+(V.painelOn?'aberto: mundos visíveis em tempo real':'fechado: mundos visíveis correndo no máximo')+'.</p>';$('teto').innerHTML=h}
+function binario(buf){const dv=new DataView(buf),n=dv.getUint32(0,true);const meta=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,n)));meta.px=new Uint8ClampedArray(buf,4+n);return meta}
+
+/* ---------- jogos ---------- */
+function cardsMundos(){const box=$('jogos');for(const M of E.mundos.filter(m=>m.visivel)){if($('m'+M.k))continue;const P=E.jogadoras[M.j];const d=document.createElement('div');d.className='card mini';d.id='m'+M.k;
+d.innerHTML=`<h2><span class="pt" style="background:${P.cor}"></span>${P.nome} <span class="m" id="i${M.k}"></span></h2><canvas id="c${M.k}" width="360" height="202" title="clique para ver grande"></canvas><div class="nums" id="n${M.k}"></div>`;
+box.appendChild(d);$('c'+M.k).onclick=()=>{post('/api/foco?k='+M.k).then(tick);selJ=M.j;location.hash='';window.scrollTo({top:0,behavior:'smooth'})}}}
+function nums(){for(const M of E.mundos.filter(m=>m.visivel)){const P=E.jogadoras[M.j],el=$('n'+M.k);if(!el)continue;$('m'+M.k).classList.toggle('sel',M.k===E.focoK);
+el.innerHTML=`<div>fase<b>${P.fase}${P.forca!=='auto'?' *':''}</b></div><div>versão<b>v${P.versao}</b></div><div>Professora assume<b>${pct(P.beta)}</b></div>
+<div>concorda no perigo<b>${pct(P.concPerigo)}</b></div><div>vida até morrer<b>${P.medianaVida==null?'—':fx(P.medianaVida)+'s'}</b></div><div>saiu sozinha da aula<b>${pct(P.saiuSozinha)}</b></div>
+<div>vidas / mortes<b>${P.vidas} / ${P.mortes}</b></div><div>área média (10 vidas)<b>${P.areaMedia??'—'}</b></div><div>banca<b>${P.naBanca?'testando…':P.banca?('nota '+P.banca.nota):'—'}</b></div>`}}
+async function quadros(){if(!E)return;for(const M of E.mundos.filter(m=>m.visivel)){const r=await fetch('/api/quadro?k='+M.k).catch(()=>null);if(!r||r.status!==200)continue;const q=binario(await r.arrayBuffer());
+ if(q.foco&&M.k===E.focoK){desenhar($('cF'),q);painelDecisao(M,q)}else if(!q.foco)desenhar($('c'+M.k),q);const i=$('i'+M.k);if(i)i.textContent=`máx área ${q.areaMax}${E.jogadoras[M.j].pausada?' · PAUSADA':''}`}}
+function desenhar(c,q){if(!c)return;if(c.width!==q.W){c.width=q.W;c.height=q.H}const g=c.getContext('2d'),u=q.W/360;
+g.putImageData(new ImageData(new Uint8ClampedArray(q.px),q.W,q.H),0,0);const cx=q.W/2,cy=q.H/2;
+if(q.overlay!==false){
+ if(q.leque){g.lineWidth=1.5*u;for(const l of q.leque){g.strokeStyle=l.ok?'rgba(90,255,138,.55)':'rgba(255,90,90,.45)';g.beginPath();g.moveTo(cx,cy);for(const p of l.p)g.lineTo(cx+p[0]*9*u,cy+p[1]*9*u);g.stroke()}}
+ g.lineWidth=1.5*u;g.strokeStyle='#ffd24a';for(const b of q.blobs||[]){g.beginPath();g.arc(b[0],b[1],Math.max(3,b[2]),0,7);g.stroke()}
+ g.strokeStyle='rgba(80,200,255,.9)';for(const e of q.inimigos||[]){g.beginPath();g.moveTo(e[0],e[1]);g.lineTo(e[0]+e[3],e[1]+e[4]);g.stroke()}
+ const seta=(a,cor,len)=>{const d=DIR[a];if(!d||a===0)return;g.strokeStyle=cor;g.lineWidth=3*u;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+d[0]*len*u,cy+d[1]*len*u);g.stroke()};
+ if(q.ap!=null)seta(q.ap,'#5aff8a',34);seta(q.aj,'#ff7af5',24);
+ if(q.probs){const w=8*u;q.probs.forEach((p,i)=>{g.fillStyle=i===q.aj?'#ff7af5':'#aaa';g.fillRect(6*u+i*(w+2*u),q.H-6*u-p*40*u,w,p*40*u)})}}
+const fu=Math.min(u,1.3);g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,q.W,18*fu);g.fillStyle='#fff';g.font=(12*fu)+'px system-ui';
+g.fillText(`área ${q.area} · ${q.segundos}s · ${q.aula?'AULA DA MORTE':AJ[q.ajuda]||q.ajuda}${q.perigo?' · PERIGO':''}`,6*fu,13*fu)}
+function painelDecisao(M,q){const P=E.jogadoras[M.j];$('fT').innerHTML=`<span class="pt" style="background:${P.cor}"></span>${P.nome} · tela grande`;
+$('fInfo').innerHTML=`área <b>${q.area}</b> · ${q.segundos}s nesta vida · máx área ${q.areaMax} · v${q.versao}<br>${q.aula?'<b class="am">aula da morte</b>':AJ[q.ajuda]||q.ajuda} · Professora assume ${pct(q.beta)}${q.perigo?' · <b class="ru">PERIGO</b>':''}${q.folga!=null?' · folga '+q.folga+' tiles':''}`;
+const notas=q.notas||[],vivas=notas.filter(n=>n>-1e5),mx=Math.max(1,...vivas),mn=Math.min(0,...vivas);
+let h='<tr><th></th><th>Professora</th><th></th><th>rede</th><th></th></tr>';
+for(let a=0;a<9;a++){const n=notas[a],morre=n!=null&&n<=-1e5,w=n==null||morre?0:Math.max(2,100*(n-mn)/Math.max(1e-6,mx-mn)),p=q.probs?q.probs[a]:0;
+ h+=`<tr style="${a===q.feita?'outline:1px solid #fff':''}"><td style="font-size:16px">${NOMEA[a]}</td><td style="width:34%"><div class="barra" style="width:${w}%;background:${a===q.ap?'#5aff8a':'#666'}"></div></td><td>${n==null?'—':morre?'<span class="ru">morre</span>':fx(n,0)}</td>
+ <td style="width:30%"><div class="barra" style="width:${Math.round(p*100)}%;background:${a===q.aj?'#ff7af5':'#888'}"></div></td><td>${pct(p)}</td></tr>`}
+$('fDec').innerHTML=h+'<tr><td colspan="5" class="m">contorno branco = tecla que foi apertada</td></tr>'}
+
+/* ---------- cérebro ---------- */
+function cerebro(){const P=E.jogadoras[selJ];if(!P)return;
+$('tabs').innerHTML=E.jogadoras.map(Q=>`<button class="${Q.j===selJ?'on':''}" data-j="${Q.j}"><span class="pt" style="background:${Q.cor}"></span> ${Q.nome}</button>`).join('');
+for(const b of $('tabs').children)b.onclick=()=>{selJ=+b.dataset.j;cerebro();versoes();exame();mortes()};
+if(document.activeElement!==$('cFase'))$('cFase').value=P.forca;if(document.activeElement!==$('cArea'))$('cArea').value=P.areaInicial;
+$('cPausa').textContent=P.pausada?'Continuar esta':'Pausar esta';
+const st=(k,v,s)=>`<div class="st"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s||''}</div></div>`;
+$('stats').innerHTML=st('Fase',P.fase,P.forca==='auto'?'troca sozinha':'travada por você ('+$('cFase').selectedOptions[0].text+')')
++st('Versão','v'+P.versao,`${P.updates} treinos · ${P.exemplos} exemplos · ${P.origem}${P.copiou?' · copiou '+P.copiou:''}`)
++st('Concorda com a Professora',pct(P.conc),'no perigo: '+pct(P.concPerigo))
++st('Vida até morrer (mediana 10)',P.medianaVida==null?'—':fx(P.medianaVida)+'s','com a Professora jogando: '+(P.medianaVidaProf==null?'—':fx(P.medianaVidaProf)+'s'))
++st('Área',P.areaMedia??'—','média das 10 últimas vidas · recorde '+(P.recordeArea??'—')+' · começa na '+P.areaInicial)
++st('Melhor versão',P.melhor?'nota '+P.melhor.nota:'—',P.melhor?'v'+P.melhor.versao+' (banca)':'depois da 1ª banca')
++st('Erro de imitação',fx(P.loss,3),'entropia '+fx(P.entropia,2)+' (0 = decidida, 1 = chutando)')
++st('Professora assume',pct(P.beta),'correções/min: '+(P.correcoesMin??'—'))
++st('Aula da morte',pct(P.saiuSozinha),'saiu sozinha depois da aula (últimas 20)')
++st('Banca',P.naBanca?'testando…':P.banca?'nota '+P.banca.nota:'—',P.banca?'v'+P.banca.versao+' · '+P.banca.mortes+' mortes':'')
++st('Vidas',P.vidas+' / '+P.mortes+' mortes',P.pausada?'<b class="am">pausada</b>':'')
++(P.voidborne?st('Voidborne (Veydris)',P.voidborne.usos?pct(P.voidborne.passou/P.voidborne.usos)+' passou':'—',P.voidborne.usos+' quedas no jogo · '+(P.voidborne.quedasMedia??'—')+' por vida · treino direto: '+P.voidborne.treinosOk+'/'+P.voidborne.treinos+(P.voidborne.taxaTreino!=null?' ('+pct(P.voidborne.taxaTreino)+' nas últimas)':'')):'')
++(P.voidborne&&P.voidborne.status?st('Status na última vida','vel '+P.voidborne.status.vel+' · regen '+P.voidborne.status.regen,'nível '+P.voidborne.status.nivel+' · Voidborne '+P.voidborne.status.h1+' · Umbrel '+P.voidborne.status.h2):'');
+const V=P.vidasSerie,cv=$('gV'),g=cv.getContext('2d'),W=cv.width,H=cv.height;g.clearRect(0,0,W,H);
+const smax=Math.max(10,...V.map(v=>v[0])),amax=Math.max(5,...V.map(v=>v[2]));g.font='11px system-ui';
+for(let i=0;i<=4;i++){const y=H-16-(H-26)*i/4;g.strokeStyle='#2a2f3a';g.beginPath();g.moveTo(34,y);g.lineTo(W-30,y);g.stroke();g.fillStyle='#9aa3b2';g.fillText(fx(smax*i/4,0),2,y+4);g.fillStyle='#f5b041';g.fillText('A'+fx(amax*i/4,0),W-28,y+4)}
+const bw=(W-70)/Math.max(30,V.length);V.forEach((v,i)=>{const x=36+i*bw,h=(H-26)*v[0]/smax;g.fillStyle=v[1]==='prof'?'#8a8f9a':v[1]==='dagger'?'#4a9eff':'#3cb44b';g.fillRect(x,H-16-h,Math.max(1,bw-1),h);
+ if(v[3]){g.fillStyle='#e6194b';g.fillText('✕',x+bw/2-3,H-4)}});
+g.strokeStyle='#f5b041';g.lineWidth=1.5;g.beginPath();V.forEach((v,i)=>g.lineTo(36+i*bw+bw/2,H-16-(H-26)*v[2]/amax));g.stroke()}
+
+function linhas(cv,series,ymax,fmt){const g=cv.getContext('2d'),W=cv.width,H=cv.height;g.clearRect(0,0,W,H);g.strokeStyle='#2a2f3a';g.fillStyle='#9aa3b2';g.font='11px system-ui';
+for(let i=0;i<=4;i++){const y=H-20-(H-30)*i/4;g.beginPath();g.moveTo(30,y);g.lineTo(W,y);g.stroke();g.fillText(fmt(ymax*i/4),2,y+4)}
+for(const s of series){const p=s.p.filter(v=>v!=null);if(!p.length)continue;g.strokeStyle=s.cor;g.lineWidth=2;g.beginPath();s.p.forEach((v,i)=>{if(v==null)return;const x=30+(W-35)*i/Math.max(1,s.p.length-1),y=H-20-(H-30)*Math.min(v,ymax)/ymax;g.lineTo(x,y)});g.stroke()}}
+function graficos(){linhas($('gC'),E.jogadoras.map(P=>({cor:P.cor,p:P.serie.map(s=>s[1])})),1,v=>Math.round(v*100)+'%');
+const mx=Math.max(5,...E.jogadoras.flatMap(P=>P.serie.map(s=>s[2]||0)));linhas($('gK'),E.jogadoras.map(P=>({cor:P.cor,p:P.serie.map(s=>s[2])})),mx,v=>v.toFixed(0));
+const F=E.fantasmas,cv=$('gF'),g=cv.getContext('2d'),W=cv.width,H=cv.height;g.clearRect(0,0,W,H);const tmax=E.banca.segundos;let amax=5;
+for(const f of F)for(const r of f.res)for(const c of r.corrida||[])amax=Math.max(amax,c[1]);
+g.strokeStyle='#2a2f3a';g.fillStyle='#9aa3b2';g.font='11px system-ui';for(let a=0;a<=amax;a+=Math.ceil(amax/5)){const y=H-20-(H-30)*a/amax;g.beginPath();g.moveTo(30,y);g.lineTo(W,y);g.stroke();g.fillText('A'+a,2,y+4)}
+const cores=['#666','#888','#bbb','#ffd24a'];F.forEach((f,i)=>{const cor=cores[4-F.length+i]||'#fff';for(const r of f.res){g.strokeStyle=cor;g.lineWidth=i===F.length-1?2:1.2;g.beginPath();for(const c of r.corrida||[])g.lineTo(30+(W-35)*c[0]/tmax,H-20-(H-30)*c[1]/amax);g.stroke();
+if(r.morreu&&r.corrida&&r.corrida.length){const c=r.corrida[r.corrida.length-1];g.fillStyle='#e6194b';g.fillRect(30+(W-35)*c[0]/tmax-2,H-20-(H-30)*c[1]/amax-2,4,4)}}});
+$('fLeg').textContent=F.length?'Do mais antigo (cinza) ao mais novo (amarelo): '+F.map(f=>f.quem+' v'+f.versao+' nota '+f.nota).join(' · ')+'. Quadradinho vermelho = morreu.':'Aparece depois da primeira banca.'}
+
+/* ---------- banca ---------- */
+function banca(){const B=E.banca;let h=B.progresso?`<p class="am">testando ${E.jogadoras[B.progresso.j]?.nome||''} v${B.progresso.versao}… ${B.progresso.feitos}/${B.progresso.total} sementes</p>`:'';
+const V=E.v96||{};h+=`<p class="m">${B.total} provas: sementes ${B.sementes.join(', ')} começando nas áreas ${(V.faixas||[1]).join(', ')} · ${B.segundos} s cada · nota = média de áreas atravessadas desde o início da prova (+0,5 sem morte, +5 se terminar). Para virar campeã, a nova precisa passar a atual por mais que o ruído da banca.${V.campeaFaixas?'<br>Campeã por faixa: '+V.campeaFaixas.map(f=>'área '+f.a+': '+f.nota).join(' · '):''}</p><div class="scroll"><table><tr><th>quando</th><th>quem</th><th>nota</th><th>mortes</th></tr>`;
+for(const b of [...B.historico].reverse())h+=`<tr class="${E.campea&&b.quem===E.campea.quem&&b.versao===E.campea.versao?'sel':''}"><td>${hora(b.t)}</td><td>${b.quem} v${b.versao}</td><td>${b.nota}</td><td>${b.mortes}/${B.total}</td></tr>`;
+$('bancaH').innerHTML=h+'</table></div>';const R=E.recordes;
+$('camp').innerHTML=(E.campea?`campeã: <b>${E.campea.quem} v${E.campea.versao}</b> · nota ${E.campea.nota}`:'sem campeã ainda')+'<br>'+
+ `recorde treino: ${R.vida?R.vida.quem+' área '+R.vida.area:'—'} · recorde banca: ${R.banca?R.banca.quem+' v'+R.banca.versao+' área '+R.banca.area:'—'}`}
+function exame(){const P=E.jogadoras[selJ],X=(P&&P.ultimoExame)||E.banca.ultimo;
+if(!X){$('exame').innerHTML='<p class="m">Ainda nenhum. Aparece quando uma Jogadora termina a banca.</p>';$('exT').textContent='';return}
+$('exT').textContent=`${X.quem||P.nome} v${X.versao} · nota ${X.nota} · ${hora(X.t)}`;
+$('exame').innerHTML=(X.faixas?'<p class="m">'+X.faixas.map(f=>'começando na área '+f.a+': <b>'+f.nota+'</b>').join(' · ')+'</p>':'')+'<table><tr><th>semente</th><th>começou</th><th>área máx</th><th>tempo</th><th>resultado</th></tr>'+X.res.map(r=>`<tr><td>${r.semente}</td><td>${r.areaInicio||1}</td><td>${r.areaMax}</td><td>${fx(r.segundos)}s</td><td>${r.completo?'<span class="ok">terminou as 40</span>':r.morreu?'<span class="ru">morreu</span>':'<span class="ok">viva até o fim</span>'}</td></tr>`).join('')+'</table>'}
+
+/* ---------- versões ---------- */
+function versoes(){const P=E.jogadoras[selJ];if(!P)return;$('vJ').innerHTML=`<span class="pt" style="background:${P.cor}"></span> ${P.nome} (agora v${P.versao})`;
+if(!P.versoes.length){$('vT').innerHTML='<tr><td class="m">Ainda nenhuma: cada versão é guardada quando passa pela banca.</td></tr>';return}
+const best=Math.max(...P.versoes.map(v=>v.nota));
+$('vT').innerHTML='<tr><th>versão</th><th>nota</th><th>mortes</th><th>quando</th><th></th></tr>'+P.versoes.map(v=>`<tr class="${v.nota===best?'sel':''}"><td>v${v.versao}${v.nota===best?' ★':''}</td><td>${v.nota}</td><td>${v.mortes}</td><td>${hora(v.t)}</td><td>${v.arquivo?`<button data-v="${v.versao}">Restaurar</button>`:'<span class="m">apagada</span>'}</td></tr>`).join('');
+for(const b of $('vT').querySelectorAll('button'))b.onclick=()=>{if(confirm(`Voltar ${P.nome} para a v${b.dataset.v}? A rede atual fica guardada.`))acao('restaurar',b.dataset.v)}}
+
+/* ---------- mortes ---------- */
+let repAtual=null,repI=0,repTimer=null;
+function mortes(){const sel=$('mF');if(sel.options.length<=1)for(const P of E.jogadoras)sel.add(new Option(P.nome,P.j));
+const f=+sel.value,L=E.mortes.filter(m=>f<0||m.j===f);const temRep=new Map(E.replays.map(r=>[r.id,r]));
+const cont={};for(const m of L)cont[m.causa||'?']=(cont[m.causa||'?']||0)+1;const tot=L.length||1;
+$('causas').innerHTML=L.length?`<div class="m">Últimas ${L.length} mortes:</div>`+Object.entries(cont).sort((a,b)=>b[1]-a[1]).map(([c,n])=>`<div><span style="width:44px;text-align:right">${Math.round(100*n/tot)}%</span><div class="barra" style="width:${Math.max(4,160*n/tot)}px"></div><span>${c}</span></div>`).join(''):'<div class="m">Nenhuma morte ainda.</div>';
+$('mT').innerHTML='<tr><th>hora</th><th>quem</th><th>área</th><th>viva</th><th>causa</th><th>aula</th><th></th></tr>'+L.map(m=>`<tr class="${repAtual&&repAtual.id===m.id?'sel':''}"><td>${hora(m.t)}</td><td>${m.nome} v${m.versao}</td><td>${m.area}</td><td>${fx(m.segundos)}s</td><td>${m.causa||'—'}</td>
+<td>${m.saiu?'<span class="ok">saiu sozinha</span>':m.profMorreu?'<span class="ru">nem a Professora</span>':`<span class="am">não saiu (${m.tentativas}x)</span>`}</td><td>${temRep.has(m.id)?`<button data-i="${temRep.get(m.id).i}">▶</button>`:''}</td></tr>`).join('');
+for(const b of $('mT').querySelectorAll('button'))b.onclick=()=>abrirRep(+b.dataset.i)}
+$('mF').onchange=mortes;
+async function abrirRep(i){const [r1,r2]=await Promise.all([fetch('/api/replay?i='+i+'&filme=1'),fetch('/api/replay?i='+i)]);if(r1.status!==200)return;
+const f=binario(await r1.arrayBuffer()),fim=r2.status===200?binario(await r2.arrayBuffer()):null;const n=f.frames.length,tam=f.fw*f.fh*4;
+repAtual={id:f.id,f,fim,quadros:f.frames.map((info,k)=>({info,px:f.px.subarray(k*tam,(k+1)*tam)}))};
+$('rT').textContent=`${f.nome} v${f.versao} · área ${f.area} · ${f.causa}`;$('rS').max=n;repI=0;$('rS').value=0;mostrarRep();tocar(true);mortes()}
+function mostrarRep(){if(!repAtual)return;const R=repAtual,n=R.quadros.length,c=$('rep'),g=c.getContext('2d');
+if(repI>=n&&R.fim){const q=R.fim;c.width=q.W;c.height=q.H;g.putImageData(new ImageData(new Uint8ClampedArray(q.px),q.W,q.H),0,0);const cx=q.W/2,cy=q.H/2,s=9;
+ const lin=(p,cor)=>{g.strokeStyle=cor;g.lineWidth=2.5;g.beginPath();for(const [x,y] of p||[])g.lineTo(cx+x*s,cy+y*s);g.stroke()};lin(q.jog,'#ff5a5a');lin(q.prof,'#5aff8a');
+ $('rInfo').innerHTML=`<b>fim:</b> ${R.f.causa} · aula: ${q.saiu?'saiu sozinha':q.profMorreu?'nem a Professora saiu':'não saiu em '+q.tentativas+' tentativas'}`;return}
+const Q=R.quadros[Math.min(repI,n-1)];if(!Q)return;c.width=R.f.fw;c.height=R.f.fh;g.putImageData(new ImageData(new Uint8ClampedArray(Q.px),R.f.fw,R.f.fh),0,0);
+const i=Q.info,cx=c.width/2,cy=c.height/2,seta=(a,cor,len)=>{const d=DIR[a];if(a==null||!d||a===0)return;g.strokeStyle=cor;g.lineWidth=3;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+d[0]*len,cy+d[1]*len);g.stroke()};
+if(!i.morte){seta(i.ap,'#5aff8a',34);seta(i.aj,'#ff7af5',24)}
+g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,c.width,18);g.fillStyle=i.morte?'#ff5a5a':'#fff';g.font='12px system-ui';
+g.fillText(i.morte?`MORREU · área ${i.area} · ${i.s}s`:`${i.s}s · área ${i.area}${i.perigo?' · PERIGO':''} · inimigos vistos perto: ${i.vistos}`,6,13);
+$('rInfo').innerHTML=i.morte?'quadro da morte':`rede quis <b style="color:#ff7af5">${NOMEA[i.aj]??'—'}</b> · apertou <b>${NOMEA[i.feita]??'—'}</b> · Professora: <b style="color:#5aff8a">${NOMEA[i.ap]??'—'}</b> · ${AJ[i.ajuda]||i.ajuda||''}`}
+function tocar(on){clearInterval(repTimer);repTimer=null;$('rPlay').textContent='▶';if(!on||!repAtual)return;$('rPlay').textContent='⏸';
+repTimer=setInterval(()=>{repI++;if(repI>repAtual.quadros.length){tocar(false);return}$('rS').value=repI;mostrarRep()},250)}
+$('rPlay').onclick=()=>{if(repTimer)tocar(false);else{if(repAtual&&repI>=repAtual.quadros.length)repI=0;tocar(true)}};
+$('rS').oninput=e=>{tocar(false);repI=+e.target.value;mostrarRep()};
+
+async function tick(){try{E=await (await fetch('/api/estado')).json();$('foco').classList.toggle('on',E.focoK>=0);cardsMundos();nums();cerebro();graficos();banca();exame();versoes();mortes();avisos();tetoCard();
+$('log').textContent=E.log.slice().reverse().join('\n');$('erros').textContent=E.erros.join('\n\n')}catch(e){console.error(e);$('camp').textContent='sem conexão com a escola (ela está rodando?)'}}
+tick();setInterval(tick,1500);(async function laco(){await quadros();setTimeout(laco,120)})();
+</script></body></html>
