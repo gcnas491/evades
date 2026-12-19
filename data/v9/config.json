@@ -1,0 +1,43 @@
+{
+  "porta": 8767,
+  "jogadoras": 4,
+  "visiveis_por_jogadora": 1,
+  "rapidos_por_jogadora": "auto",
+  "imitacao_exemplos": 6000,
+  "replay": 6,
+  "lote": 64,
+  "taxa_aprendizado": 0.0005,
+  "peso_aulas": 0.3,
+  "peso_humano": 0.15,
+  "banca_sementes": [
+    101,
+    102,
+    103
+  ],
+  "banca_segundos": 60,
+  "banca_a_cada_updates": 2000,
+  "futuros": 2,
+  "feixe": 3,
+  "ticks_por_decisao": 6,
+  "vida_max_segundos": 900,
+  "partir_da_campea_v8": true,
+  "treino_voidborne": 0.15,
+  "config_versao": 96,
+  "banca_faixas": [
+    1,
+    10,
+    20,
+    30
+  ],
+  "curriculo_fracao": 0.55,
+  "margem_campea": "auto",
+  "regressao_provas": 3,
+  "atraso_max_decisoes": 2,
+  "tremor_camera": 0.03,
+  "alturas_tela": [
+    405,
+    450
+  ],
+  "peso_sem_professor": 0.3,
+  "relatorio_minutos": 30
+}

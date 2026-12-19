@@ -1,0 +1,65 @@
+{
+  "quando": "2026-12-17T00:30:51.528Z",
+  "visao": "local-trainer-v7\\player\\vision.js",
+  "regra_so_pixels": "ok",
+  "desenhados": {
+    "quadros": 1154,
+    "ppt": 18,
+    "acerto_inimigos": 0.963,
+    "falsos_por_quadro": 0.057,
+    "pellets_confundidos_por_quadro": 7.143,
+    "erro_posicao_tiles_mediana": 0.059,
+    "erro_raio_tiles_medio": 0.032,
+    "acerto_parede": 0.984,
+    "parede_falso_bloqueio": 0.015,
+    "parede_falso_livre": 0,
+    "ms_por_quadro_mediana": 7.319,
+    "inimigos_vistos_por_quadro_mediana": 19,
+    "raios_vistos": {
+      "ate_0.3": 0.409,
+      "0.3_0.7": 0.416,
+      "0.7_1.5": 0.168,
+      "1.5_mais": 0.007
+    },
+    "piores_areas": [
+      {
+        "area": 39,
+        "acerto": 0.85,
+        "falsos_por_quadro": 0
+      },
+      {
+        "area": 20,
+        "acerto": 0.87,
+        "falsos_por_quadro": 0
+      },
+      {
+        "area": 10,
+        "acerto": 0.871,
+        "falsos_por_quadro": 0
+      },
+      {
+        "area": 30,
+        "acerto": 0.879,
+        "falsos_por_quadro": 0
+      },
+      {
+        "area": 38,
+        "acerto": 0.887,
+        "falsos_por_quadro": 0
+      }
+    ]
+  },
+  "reais": {
+    "quadros": 400,
+    "inimigos_vistos_por_quadro_mediana": 33,
+    "raios_vistos": {
+      "ate_0.3": 0.468,
+      "0.3_0.7": 0.369,
+      "0.7_1.5": 0.146,
+      "1.5_mais": 0.018
+    },
+    "ms_por_quadro_mediana": 6.316
+  },
+  "diferenca_tamanhos": 0.07,
+  "veredito": "desenho parecido com a tela real"
+}
