@@ -29,7 +29,7 @@ v5.3 (juiz honesto):
   - morte nao reproduzida no replay -> nao promove nada; fica so como teste de regressao.
   - so promove quando o cerebro novo SOBREVIVE a uma morte que o atual repete no replay.
 """
-import base64, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.request
+import base64, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -164,12 +164,19 @@ def save_clip(ep_id, clip):
     (d / "clip.json").write_text(json.dumps(out), encoding="utf-8")
     return out
 
+_CLIP_LOCK = threading.Lock()
+
 def prune_clips(keep=300):
-    dirs = sorted(p for p in CLIPS_DIR.glob("*") if p.is_dir())
-    for p in dirs[:-keep]:
-        for f in p.glob("*"):
-            f.unlink(missing_ok=True)
-        p.rmdir()
+    """v8.2: com varias mortes ao mesmo tempo duas limpezas apagavam a mesma pasta (WinError 2)"""
+    with _CLIP_LOCK:
+        dirs = sorted(p for p in CLIPS_DIR.glob("*") if p.is_dir())
+        for p in dirs[:-keep]:
+            try:
+                for f in p.glob("*"):
+                    f.unlink(missing_ok=True)
+                p.rmdir()
+            except OSError:
+                pass
 
 def olheiro(cfg, ep):
     """Pede ao modelo de visao uma descricao dos ~4 s antes da morte. Devolve dict ou None."""
@@ -641,8 +648,12 @@ class Examiner:
     def save_episode(self, ep):
         """v5.6: 'parada' (punicao por ficar sem sair do lugar) e salva, mas nao vira teste de replay (nao houve colisao)."""
         strip_self_blobs(ep)
-        n = len(list(DEATHS_DIR.glob("*.json"))) + 1
-        ep_id = f"{n:05d}"
+        with _CLIP_LOCK:   # v8.2: duas mortes juntas nao pegam o mesmo numero
+            n = len(list(DEATHS_DIR.glob("*.json"))) + 1
+            while (DEATHS_DIR / f"{n:05d}.json").exists():
+                n += 1
+            ep_id = f"{n:05d}"
+            (DEATHS_DIR / f"{ep_id}.json").write_text("{}", encoding="utf-8")
         ep["id"] = ep_id
         ep["received_at"] = now_iso()
         clip = ep.pop("clip", None)

@@ -17,7 +17,9 @@
   const POP_QS = new URLSearchParams(window.location.search);
   const POP_MODE = POP_QS.has('w');
   const POP_SLOT = POP_MODE ? String(POP_QS.get('w')) : '0';
-  const POP_TAG = POP_SLOT === 'c' ? 'CAMPEA' : 'J' + ((+POP_SLOT || 0) + 1);
+  const POP_TAG = POP_SLOT === 'c' ? 'CAMPEA' : POP_SLOT === 'p' ? 'PROFESSORA' : 'J' + ((+POP_SLOT || 0) + 1);
+  const IS_PROF = POP_SLOT === 'p';          // v8.4: tela da professora (voce joga; as redes param e aprendem)
+  const LAB_JOGADORA = POP_MODE && !IS_PROF && POP_SLOT !== 'c';   // v8.4: Jogadora do /lab (o Q antigo fica desligado aqui)
 
   /* ====================================================================
    *  CONFIGURACAO
@@ -58,6 +60,7 @@
     keyboardHotkey: 'F4',
     visionPxPerTile: 0,
     visionPlayerSpeed: 5.0,
+    visionMaxPlayerSpeed: 20,  // v8.3: tiles/s maximo na medicao da rolagem (Speed 17 = ~16 tiles/s)
     visionMaxWidth: 720,
     visionRadiusPadding: 0.15,
     visionWallMargin: 0.12,
@@ -70,6 +73,12 @@
     visionAttrRoi: { x: 0.0, y: 0.82, w: 1.0, h: 0.18 },
     visionAttrCooldownMs: 400,  // minimo entre leituras de atributos para evitar spam
     trackMaxSpeed: 30,          // tiles/s: velocidade maxima aceita no rastreio (v4.8 era 15 e perdia dashers)
+    // v8.3: o que fica PARADO no mundo (pellets) nao e inimigo. Nao olha tamanho, so movimento.
+    paradoJanelaMs: 600,        // tempo observando um objeto antes de decidir que ele esta parado
+    paradoMaxTiles: 0.15,       // andou menos que isso no mundo durante a janela = parado (inimigo mais lento do Central Core anda ~0,28 em 0,6 s)
+    paradoMexeuTiles: 0.3,      // andou mais que isso = se mexe (volta a ser inimigo na hora)
+    paradoMexeuVezes: 3,        // se mexeu 3 vezes = inimigo para sempre (dasher parado esperando nao vira pellet)
+    paradoMexeuRapido: 0.8,     // tiles/s: so movimento mais rapido que isso conta para "inimigo para sempre"
     fastEnemyPad: 0.15,
     wallRepelWeight: 2.0,
     wallRepelRange: 0.75,
@@ -361,8 +370,38 @@
   /* ====================================================================
    *  ASSOCIACAO DE ALVOS COM FILTRO DE RUIDO
    * ==================================================================== */
-  function trackTargets(cur, prev, prevT, now, pvx, pvy) {
+  /* v8.3: cada objeto rastreado guarda quanto andou NO MUNDO (posicao relativa + movimento da Jogadora).
+   * Pellets ficam parados no mundo; inimigos do evades se mexem. Novo na tela = inimigo ate provar o contrario. */
+  function novoParado(c, now) { c.ox = 0; c.oy = 0; c.t0 = now; c.parado = false; c.mexeuN = 0; c.quietos = 0; }
+  function seguirParado(c, q, dt, now, pvx, pvy, confiavel) {
+    c.t0 = q.t0 || now; c.parado = !!q.parado; c.mexeuN = q.mexeuN | 0; c.quietos = q.quietos | 0;
+    if (!confiavel) {
+      // quadro sem medida confiavel do movimento da camera: pula este quadro (para um objeto parado
+      // o que ele "andou" na tela e o que a camera andou se cancelam, entao nao perder nada importante)
+      c.ox = q.ox || 0; c.oy = q.oy || 0; return;
+    }
+    c.ox = (q.ox || 0) + (c.x - q.x) + pvx * dt; c.oy = (q.oy || 0) + (c.y - q.y) + pvy * dt;
+    const d = Math.hypot(c.ox, c.oy);
+    const passou = Math.max(1, now - c.t0) / 1000;
+    if (d > CFG.paradoMexeuTiles) {
+      // andou de verdade: volta a ser inimigo na hora. Andou RAPIDO = conta para "inimigo para sempre"
+      c.parado = false; c.quietos = 0; if (d / passou > CFG.paradoMexeuRapido) c.mexeuN++;
+      c.ox = 0; c.oy = 0; c.t0 = now;
+    } else if (now - c.t0 >= CFG.paradoJanelaMs) {
+      // fim da janela: quem ja estava parado continua (so sai se andar); quem nao estava precisa ter andado quase nada
+      const quieto = d < CFG.paradoMaxTiles;
+      c.quietos = quieto ? c.quietos + 1 : 0;
+      if (c.quietos >= 3 && c.mexeuN > 0) { c.mexeuN--; c.quietos = 0; }   // erro de rastreio antigo se apaga devagar
+      c.parado = c.mexeuN < CFG.paradoMexeuVezes && (c.parado || quieto);
+      c.ox = 0; c.oy = 0; c.t0 = now;
+    }
+  }
+  function copiaRastro(c) {
+    return { x: c.x, y: c.y, r: c.r, vx: c.vx, vy: c.vy, hasV: !!c.hasV, ox: c.ox, oy: c.oy, t0: c.t0, parado: !!c.parado, mexeuN: c.mexeuN | 0, quietos: c.quietos | 0 };
+  }
+  function trackTargets(cur, prev, prevT, now, pvx, pvy, confiavel = true) {
     const dt = prevT ? (now - prevT) / 1000 : 0;
+    for (const c of cur) novoParado(c, now);
     if (!(dt > 0.008 && dt < 0.45 && prev.length)) {
       for (const c of cur) { c.vx = 0; c.vy = 0; c.hasV = false; }
       return;
@@ -390,6 +429,7 @@
       const c = cur[p.i], q = prev[p.j];
       const ax = (c.x - q.x) / dt + pvx, ay = (c.y - q.y) / dt + pvy;
       if (Math.hypot(ax, ay) > CFG.trackMaxSpeed) continue; // descarta saltos de erro de rastreio
+      seguirParado(c, q, dt, now, pvx, pvy, confiavel);
       c.vx = q.hasV ? q.vx * 0.65 + ax * 0.35 : ax;
       c.vy = q.hasV ? q.vy * 0.65 + ay * 0.35 : ay;
       c.hasV = true;
@@ -646,38 +686,90 @@
       this._gridColMean = colMean; this._gridRowMean = rowMean; this._gridHighpass = highpass;
     },
     estimateScroll(f, ppt, dt) {
+      /* v8.3: so lista os deslocamentos possiveis da camera (picos da grade). A escolha fica para
+       * chooseScroll, que usa as teclas apertadas e os objetos parados do quadro anterior.
+       * A grade se repete a cada tile: s e s +- 1 tile parecem iguais olhando so a grade.
+       * Antes a velocidade acima de 12,5 tiles/s era descartada e, com Speed 17 (~16 tiles/s),
+       * o movimento quase nunca era medido (premio de avanco ficava zerado). */
       this.motion = { x: 0, y: 0, xValid: false, yValid: false };
+      this._cand = null;
       if (!this._gridColMean || !this._prevColMean || dt <= 0.01 || dt > 0.3) {
         this._prevColMean = this._gridColMean; this._prevRowMean = this._gridRowMean;
         return;
       }
       const hp = this._gridHighpass;
-      const search = (cur, prev) => {
-        if (!cur || !prev || cur.length !== prev.length) return null;
+      const picos = (cur, prev) => {
+        if (!cur || !prev || cur.length !== prev.length) return [];
         const a = hp(cur), b = hp(prev);
-        const n = a.length, maxShift = Math.min(Math.round(ppt * 1.4), Math.floor(n / 3));
-        let bestShift = 0, bestScore = -Infinity;
-        for (let shift = -maxShift; shift <= maxShift; shift++) {
+        const n = a.length, maxShift = Math.min(Math.round(ppt * 1.6), Math.floor(n / 3));
+        const corr = (shift) => {
           let s = 0, cnt = 0;
           for (let i = 0; i < n; i++) {
             const j = i + shift; if (j < 0 || j >= n) continue;
             s += a[i] * b[j]; cnt++;
           }
-          if (cnt < n * 0.5) continue;
-          s /= cnt;
-          if (s > bestScore) { bestScore = s; bestShift = shift; }
+          return cnt < n * 0.5 ? null : s / cnt;
+        };
+        const sc = [];
+        for (let shift = -maxShift - 1; shift <= maxShift + 1; shift++) sc.push(corr(shift));
+        const out = [];
+        for (let k = 1; k < sc.length - 1; k++) {
+          const c = sc[k], l = sc[k - 1], r = sc[k + 1];
+          if (c === null || !(c > 0) || (l !== null && l > c) || (r !== null && r >= c)) continue;
+          let sh = k - maxShift - 1;
+          if (l !== null && r !== null) {                   // fracao de pixel: o erro nao soma quadro a quadro
+            const den = l - 2 * c + r;
+            if (den < 0) sh += Math.max(-0.5, Math.min(0.5, 0.5 * (l - r) / den));
+          }
+          out.push({ s: sh, score: c });
         }
-        return bestScore > 0 ? bestShift : null;
+        out.sort((u, v) => v.score - u.score);
+        const top = out.length ? out[0].score : 0;
+        return out.filter(o => o.score >= top * 0.35).slice(0, 5);
       };
-      const sx = search(this._gridColMean, this._prevColMean);
-      const sy = search(this._gridRowMean, this._prevRowMean);
+      this._cand = { px: picos(this._gridColMean, this._prevColMean), py: picos(this._gridRowMean, this._prevRowMean), dt, ppt };
       this._prevColMean = this._gridColMean; this._prevRowMean = this._gridRowMean;
+    },
+    chooseScroll(cur) {
+      const C = this._cand, cmdAgora = this.lastCmd, cmdAntes = this._cmdAntes || this.lastCmd;
+      this._cmdAntes = [this.lastCmd[0], this.lastCmd[1]];
+      if (!C) return;
+      const { dt, ppt } = C, vmax = CFG.visionMaxPlayerSpeed;
+      const naFaixa = (sh, c) => {                           // cabe no que a tecla permite (0 ate vmax nessa direcao)
+        const v = sh / ppt / dt;
+        if (Math.abs(c) <= 0.3) return Math.abs(v) <= 0.45 * vmax ? 1 : 0;
+        return (c > 0 ? v >= -0.25 * vmax && v <= vmax * Math.abs(c) * 1.25 + 1
+                      : v <= 0.25 * vmax && v >= -vmax * Math.abs(c) * 1.25 - 1) ? 1 : 0;
+      };
+      const opX = C.px.length ? C.px : [null], opY = C.py.length ? C.py : [null];
+      const prev = this.prev || [];
+      let best = null;
+      for (const ox of opX) for (const oy of opY) {
+        const sx = ox ? ox.s : null, sy = oy ? oy.s : null;
+        if (sx === null && sy === null) continue;
+        const dx = (sx || 0) / ppt, dy = (sy || 0) / ppt;
+        if (Math.hypot(dx, dy) / dt > vmax * 1.3) continue;
+        let apoio = 0;                                       // objetos que ficaram exatamente onde estavam no mundo
+        if (sx !== null && sy !== null) for (const c of cur) {
+          for (const q of prev) {
+            if (Math.abs(c.x - (q.x - dx)) < 0.12 && Math.abs(c.y - (q.y - dy)) < 0.12 && Math.abs(c.r - q.r) < 0.15) { apoio++; break; }
+          }
+        }
+        const fx = sx === null ? 1 : Math.max(naFaixa(sx, cmdAgora[0]), naFaixa(sx, cmdAntes[0]));
+        const fy = sy === null ? 1 : Math.max(naFaixa(sy, cmdAgora[1]), naFaixa(sy, cmdAntes[1]));
+        const key = [apoio >= 2 ? apoio : 0, fx + fy, (ox ? ox.score : 0) + (oy ? oy.score : 0)];
+        if (!best || key[0] > best.key[0] || (key[0] === best.key[0] && (key[1] > best.key[1] || (key[1] === best.key[1] && key[2] > best.key[2]))))
+          best = { key, sx, sy };
+      }
+      if (!best || (best.key[0] === 0 && best.key[1] < 2)) return;  // sem apoio e fora do que a tecla permite: nao confia
+      this.finishScroll(best.sx, best.sy, dt, ppt);
+      this.scrollApoio = best.key[0];
+    },
+    finishScroll(sx, sy, dt, ppt) {
       const vx = sx !== null ? sx / dt / ppt : null, vy = sy !== null ? sy / dt / ppt : null;
-      if (vx === null && vy === null) return;
       const speed = Math.hypot(vx || 0, vy || 0);
-      if (!(speed < CFG.visionPlayerSpeed * 2.5)) return;
       this.motion = { x: vx || 0, y: vy || 0, xValid: sx !== null, yValid: sy !== null };
-      const progress = Math.max(0, vx * this.heading.x + vy * this.heading.y);
+      const progress = Math.max(0, (vx || 0) * this.heading.x + (vy || 0) * this.heading.y);
       if (progress > 0.3) this.travelDistance += progress * dt;
       if (!(speed > 0.3)) return;
       const [cx, cy] = this.lastCmd;
@@ -736,8 +828,6 @@
 
       const pcx = f.cw / 2 - f.sx, pcy = f.ch / 2 - f.sy;
       const speed = this.speedOverride || this.autoSpeed || CFG.visionPlayerSpeed;
-      const pvx = this.motion.xValid ? this.motion.x : this.lastCmd[0] * speed;
-      const pvy = this.motion.yValid ? this.motion.y : this.lastCmd[1] * speed;
 
       const cur = [];
       for (const b of blobs) {
@@ -747,20 +837,28 @@
         if (r < 0.16 || dc < 0.6 || dc < 0.3 * r) continue;
         cur.push({ x: rx, y: ry, r: r + CFG.visionRadiusPadding });
       }
+      this.chooseScroll(cur);
+      const pvx = this.motion.xValid ? this.motion.x : this.lastCmd[0] * speed;
+      const pvy = this.motion.yValid ? this.motion.y : this.lastCmd[1] * speed;
 
       try { this.sampleColors(f, ppt, pcx, pcy, now); } catch (_) {}
-      trackTargets(cur, this.prev, this.prevT, now, pvx, pvy);
-      this.prev = cur.map(c => ({ x: c.x, y: c.y, r: c.r, vx: c.vx, vy: c.vy, hasV: !!c.hasV })); this.prevT = now;
+      trackTargets(cur, this.prev, this.prevT, now, pvx, pvy, this.motion.xValid && this.motion.yValid);
+      this.prev = cur.map(copiaRastro); this.prevT = now;
+      // v8.3: pellets (parados no mundo) saem da lista de inimigos; continuam rastreados
+      const inimigos = cur.filter(c => !c.parado);
+      this.parados = cur.length - inimigos.length;
       this.debugBoxes = blobs.map(b => ({ x: b.cx + f.sx, y: b.cy + f.sy, r: b.r, cw: f.cw, ch: f.ch }));
 
       return {
         p: { x: 0, y: 0, r: 0.47, v: speed },
-        enemies: cur, bounds: null, enemyBounds: null, forbidden: [], safe: [],
+        enemies: inimigos, parados: this.parados, bounds: null, enemyBounds: null, forbidden: [], safe: [],
         goal: { x: 40 * this.heading.x, y: 40 * this.heading.y },
         travelDistance: this.travelDistance,
+        // v9.6: energia pela barra azul em cima dela (só pixels)
+        energia: (typeof EvadesNeural !== 'undefined' && EvadesNeural && EvadesNeural.energyFromPixels) ? EvadesNeural.energyFromPixels(f, pcx, pcy, ppt) : null,
         wallProbe: this.wallProbeFactory(f, ppt, pcx, pcy),
         debug: {
-          ppt: ppt.toFixed(1), blobs: blobs.length, visao: 'v' + VisionMod.version, cerebro: 'v' + Brain.version,
+          ppt: ppt.toFixed(1), blobs: blobs.length, parados: this.parados, visao: 'v' + VisionMod.version, cerebro: 'v' + Brain.version,
           v: speed.toFixed(1) + (this.speedOverride ? '(manual)' : this.autoSpeed ? '(auto)' : '(padrao)'),
           heading: this.heading.x.toFixed(2) + ',' + this.heading.y.toFixed(2),
         },
@@ -920,12 +1018,13 @@
       const speed = this.speedOverride || Vision.autoSpeed || CFG.visionPlayerSpeed;
       const pvx = this.lastCmd[0] * speed, pvy = this.lastCmd[1] * speed;
       trackTargets(cur, this.prev, this.prevT, now, pvx, pvy);
-      this.prev = cur.map(c => ({ x: c.x, y: c.y, r: c.r, vx: c.vx, vy: c.vy, hasV: !!c.hasV })); this.prevT = now;
+      this.prev = cur.map(copiaRastro); this.prevT = now;
+      const inimigos = cur.filter(c => !c.parado);   // v8.3: parado no mundo = pellet
       this.debugBoxes = cur.map(c => ({ x: pcxRaw * f.scale + c.x * ppt + f.sx, y: pcyRaw * f.scale + c.y * ppt + f.sy, r: c.r * ppt, cw: f.cw, ch: f.ch }));
 
       return {
         p: { x: 0, y: 0, r: 0.47, v: speed },
-        enemies: cur, bounds: null, enemyBounds: null, forbidden: [], safe: [],
+        enemies: inimigos, parados: cur.length - inimigos.length, bounds: null, enemyBounds: null, forbidden: [], safe: [],
         goal: { x: 40, y: 0 },
         wallProbe: Vision.wallProbeFactory(f, ppt, f.cw / 2 - f.sx, f.ch / 2 - f.sy),
         debug: { ppt: ppt.toFixed(1), alvos: this.live.size, blobs: cur.length },
@@ -978,9 +1077,10 @@
     if (Teach.on) {
       if (Pause.active) Pause.active = false;
       if (!enabled) setEnabled(true); else { releaseAll(); resetMotion(); }
+      if (IS_PROF) { try { window.focus(); const cv = gameCanvas(); if (cv) { if (!cv.hasAttribute('tabindex')) cv.tabIndex = -1; cv.focus({ preventScroll: true }); } } catch (_) {} }
     } else resetMotion();
     renderTeach();
-    setStatus(Teach.on ? 'VOCE e a professora: jogue com WASD/setas (Q devolve para a IA)' : 'a IA voltou a jogar');
+    setStatus(Teach.on ? (IS_PROF ? 'VOCE joga: WASD/setas. As redes estao paradas aprendendo com voce' : 'VOCE e a professora: jogue com WASD/setas (Q devolve para a IA)') : 'a IA voltou a jogar');
     console.info('[Evades AI] modo professora: ' + (Teach.on ? 'VOCE joga' : 'IA joga'));
   }
   function goArea1(why) {
@@ -1010,7 +1110,7 @@
     if (NE && NE.observeHuman) NE.observeHuman(s, now, a, { prevAction: M.prevAction, motion: Vision.motion, heading: Vision.heading, afk: a === 0 && now - Teach.idleSince > 2500 });
     M.prevAction = a;
     Vision.lastCmd = [DIRS[a][0], DIRS[a][1]];
-    if (now - lastUiAt >= 150) { setStatus((NE && NE.status ? NE.status() : 'VOCE joga') + ' | Q devolve para a IA'); lastUiAt = now; }
+    if (now - lastUiAt >= 150) { setStatus((NE && NE.status ? NE.status() : 'VOCE joga') + (IS_PROF ? '' : ' | Q devolve para a IA')); lastUiAt = now; }
   }
   /* NEURAL-V7: a rede neural decide; o brain.js vira o PROFESSOR */
   function decideAI(s, now) {
@@ -1127,7 +1227,7 @@
     BlackBox.push(s, res, now);
     if (adapter === Vision) Vision.lastCmd = [dx, dy];
     else if (adapter === Capture) Capture.lastCmd = [dx, dy];
-    lastInfo = (window.EvadesNeural ? window.EvadesNeural.status() + ' | ' : '') + adapter.name + ' | perfil: ' + trainingProfile + ' | inimigos: ' + s.enemies.length +
+    lastInfo = (window.EvadesNeural ? window.EvadesNeural.status() + ' | ' : '') + adapter.name + ' | perfil: ' + trainingProfile + ' | inimigos: ' + s.enemies.length + (s.parados ? ' (+' + s.parados + ' parados ignorados)' : '') +
       (s.debug ? ' | ' + Object.entries(s.debug).map(([k, v]) => k + ':' + v).join(' ') : '');
     if (now - lastUiAt >= 100 && false && typesEl) {
       const t = Object.entries({}).sort((a, b) => b[1] - a[1]);
@@ -1152,7 +1252,7 @@
      - Ficou sem sair do lugar (presa na parede, escondida na zona segura ou indo e voltando): primeiro um empurrao
        para outra direcao; se continuar parada, conta como PUNICAO (vida perdida no placar) e vai para a Examinadora.
      O movimento e medido so por pixels (deslize da grade do chao), nada da memoria do jogo. */
-  const TRAINER = { pauseOnDeath: true, pauseMaxMs: 900000, stallNudgeMs: 5000, stallLimitMs: 15000, stallMinMove: 1.5, stallWindowMs: 4000 };
+  const TRAINER = { pauseOnDeath: true, pauseMaxMs: 900000, stallNudgeMs: 5000, stallLimitMs: 15000, stallMinMove: 1.5, stallWindowMs: 4000, revanches: 2 };
   const Stall = {
     pos: { x: 0, y: 0 }, hist: [], run: 0, lifeMs: 0, lastAt: 0, nudgeAt: 0, events: 0,
     reset() { this.pos = { x: 0, y: 0 }; this.hist = []; this.run = 0; this.lifeMs = 0; this.lastAt = 0; this.nudgeAt = 0; },
@@ -1344,6 +1444,7 @@
       try {
         window.parent.postMessage({ tipo: 'evades-pos', w: POP_SLOT, ...(r || {}), maxArea: this.maxArea,
           aliveMs: Math.round(now - Observer.lastDeathAt), human: !!(typeof Teach !== 'undefined' && Teach.on),
+          vida: (typeof Curr !== 'undefined') ? Curr.label() : '',
           enabled, paused: !!(typeof Pause !== 'undefined' && Pause.active),
           spd: (() => { try { const pl = game.players[0]; return [+pl.speed.toFixed(1), +pl.regen.toFixed(1)]; } catch (_) { return null; } })(),
           status: window.EvadesNeural && window.EvadesNeural.status ? window.EvadesNeural.status() : '' }, '*');
@@ -1356,6 +1457,68 @@
     if (!d || d.tipo !== 'evades-cmd' || e.source !== window.parent) return;
     if (d.cmd === 'area1') { goArea1('botao do laboratorio'); PopView.maxArea = 0; PopView.area = 0; }
   });
+
+  /* v8.2: DIDATICA PROVA + REVANCHE
+     - a vida que comeca na Area 1 e uma PROVA (o placar so conta provas: todas fazem o mesmo teste);
+     - depois de morrer ela ganha TRAINER.revanches vidas de TREINO no lugar onde morreu (o Ravel ja a
+       coloca no comeco daquela area), para treinar justamente o trecho que a matou;
+     - acabaram as revanches: volta para a Area 1 e faz uma prova nova.
+     Antes ela renascia para sempre na area onde morreu e ficava presa morrendo em 2 s. */
+  const Curr = {
+    revanche: 0, provas: 0, treinos: 0,
+    afterLife() {
+      try {
+        if (typeof Teach !== 'undefined' && Teach.on) { this.revanche = 0; return; }   // voce ensinando: voce decide onde jogar
+        const lim = Number.isFinite(+TRAINER.revanches) ? +TRAINER.revanches : 2;
+        if (lim < 0) return;                                // -1 = comportamento antigo (renasce onde morreu)
+        let area = 0; try { area = game.players[0].area | 0; } catch (_) { area = PopView.area | 0; }
+        if (area === 0) { this.revanche = 0; this.provas++; return; }     // ja esta na Area 1: a proxima vida e prova
+        if (this.revanche < lim) { this.revanche++; this.treinos++; return; }   // revanche no trecho que a matou
+        this.revanche = 0; this.provas++;
+        goArea1('prova nova: voltou para a Area 1');
+      } catch (e) { console.warn('[Evades AI] curriculo', e); }
+    },
+    label() { return this.revanche ? 'revanche ' + this.revanche + '/' + (TRAINER.revanches | 0) : 'prova'; },
+  };
+
+  /* v8.4: TELA DA PROFESSORA. Enquanto voce joga em /professora, todas as Jogadoras ficam paradas na
+   * Area 1 (zona segura) e revisam as suas jogadas varias vezes por segundo. Quando voce termina, cada
+   * uma comeca uma vida nova da Area 1 (o tempo parado nao conta como vida). */
+  const ProfMode = {
+    on: false, since: 0, trainAt: 0, uiAt: 0, revisoes: 0,
+    set(on) {
+      on = !!on;
+      if (on === this.on) return;
+      this.on = on;
+      const NE = window.EvadesNeural;
+      if (on) {
+        this.since = performance.now(); this.revisoes = 0;
+        if (Teach.on) setTeach(false);
+        Pause.active = false;
+        setEnabled(false);
+        goArea1('tela da professora');
+        if (NE && NE.discardLife) NE.discardLife();
+        setStatus('PARADA: voce esta ensinando na tela da professora');
+        console.info('[Evades AI] tela da professora aberta: esta Jogadora parou e vai aprender com voce');
+      } else {
+        if (NE && NE.discardLife) NE.discardLife();
+        goArea1('fim do ensino');
+        try { Observer.lastDeathAt = performance.now(); Stall.reset(); } catch (_) {}
+        setStatus('voltou a jogar (aprendeu com ' + this.revisoes + ' revisoes das suas jogadas)');
+        console.info('[Evades AI] fim do ensino: a Jogadora voltou a jogar');
+      }
+    },
+    tick(now) {
+      if (enabled) setEnabled(false);
+      try { Observer.lastDeathAt = now; Stall.reset(); } catch (_) {}
+      const NE = window.EvadesNeural;
+      if (NE && NE.offlineTrain && now - this.trainAt > 250) { this.trainAt = now; if (NE.offlineTrain()) this.revisoes++; }
+      if (now - this.uiAt > 1000) {
+        this.uiAt = now;
+        setStatus('PARADA: voce esta ensinando (tela da professora) | revisou suas jogadas ' + this.revisoes + 'x');
+      }
+    },
+  };
 
   const Observer = {
     lastDeaths: null, lastDeathAt: performance.now(), menuSince: 0, beatAt: 0,
@@ -1382,18 +1545,31 @@
       }
       this.menuSince = 0;
       PopView.tick(now);
+      // v8.4: a tela da professora esta aberta: esta Jogadora fica PARADA na Area 1 revisando as suas jogadas
+      if (ProfMode.on && !IS_PROF) {
+        ProfMode.tick(now);
+        this.beat(now, true);
+        if (t.deaths !== null) this.lastDeaths = t.deaths;     // morte parada nao conta
+        return;
+      }
+      if (IS_PROF && !Teach.on && now - (this.teachTry || 0) > 1500) { this.teachTry = now; setTeach(true); }   // v8.4: na tela da professora quem joga e VOCE
       const paused = Pause.tick(now);
       if (!paused && !enabled && !userStopped && !document.hidden && now - (this.enableTry || 0) > 1000) { this.enableTry = now; setEnabled(true); }
-      if (now - this.beatAt > 5000) {
-        this.beatAt = now;
-        postJSON('/heartbeat', { brainVersion: Brain.version, visionVersion: VisionMod.version, aliveMs: Math.round(now - this.lastDeathAt), enabled,
-          paused, stillMs: Math.round(Stall.lifeMs),
-          spd: (() => { try { const pl = game.players[0]; return [+pl.speed.toFixed(1), +pl.regen.toFixed(1)]; } catch (_) { return null; } })() })
-          .then(r => r && r.json()).then(j => { if (j && j.trainer) Object.assign(TRAINER, j.trainer); }).catch(() => {});
-      }
+      this.beat(now, paused);
       if (t.deaths === null) return;
       if (this.lastDeaths === null || t.deaths < this.lastDeaths) { this.lastDeaths = t.deaths; return; }
       if (t.deaths > this.lastDeaths) { const n = t.deaths - this.lastDeaths; this.lastDeaths = t.deaths; this.onDeath(n, now); }
+    },
+    beat(now, paused) {
+      if (now - this.beatAt < 3000) return;      // v8.4: a cada 3 s (antes 5 s) para parar/voltar rapido com a professora
+      this.beatAt = now;
+      postJSON('/heartbeat', { brainVersion: Brain.version, visionVersion: VisionMod.version, aliveMs: Math.round(now - this.lastDeathAt), enabled,
+        paused: !!paused, stillMs: Math.round(Stall.lifeMs), professora: ProfMode.on,
+        spd: (() => { try { const pl = game.players[0]; return [+pl.speed.toFixed(1), +pl.regen.toFixed(1)]; } catch (_) { return null; } })() })
+        .then(r => r && r.json()).then(j => {
+          if (j && j.trainer) Object.assign(TRAINER, j.trainer);
+          if (j && typeof j.professora === 'boolean' && !IS_PROF && POP_SLOT !== 'c') ProfMode.set(j.professora);
+        }).catch(() => {});
     },
     afterReport(j, what) {
       if (j && j.pause && (TRAINER.pauseOnDeath || j.force)) Pause.start(j.id, (j.w ? 'destravando depois da ' + what : 'examinadora analisando ' + what + ' ' + j.id), (j.pause_max_s || 0) * 1000 || undefined);
@@ -1410,6 +1586,7 @@
       };
       this.lastDeathAt = now; Stall.reset();
       postJSON('/stall', body).then(r => r && r.json()).then(j => this.afterReport(j, 'a parada')).catch(() => {});
+      Curr.afterLife();   // v8.2
     },
     onDeath(n, now) {
       const cfg = {}; for (const k of Object.keys(TRAINING_LIMITS)) cfg[k] = CFG[k];
@@ -1426,6 +1603,7 @@
       this.lastDeathAt = now;
       Stall.reset();
       resetMotion();
+      Curr.afterLife();   // v8.2: revanche no lugar da morte ou prova nova da Area 1
     },
     autoReset(now) {
       const btn = document.getElementById('connect');
@@ -1580,7 +1758,8 @@
     teachBtn = document.createElement('button'); teachBtn.title = 'Q: VOCE joga e a rede copia (de novo: a IA volta)';
     area1Btn = document.createElement('button'); area1Btn.title = 'Home: volta para a Area 1 do Central Core'; area1Btn.textContent = '⟲ Área 1';
     for (const b of [teachBtn, area1Btn]) { b.style.cssText = 'padding:8px 10px;font:bold 14px system-ui;color:#fff;border:0;border-radius:8px;cursor:pointer;box-shadow:0 2px 6px #0006;background:#444'; b.addEventListener('keydown', (e) => e.preventDefault()); }
-    teachBtn.addEventListener('click', (e) => { e.stopPropagation(); setTeach(!Teach.on); teachBtn.blur(); });
+    teachBtn.addEventListener('click', (e) => { e.stopPropagation(); if (!LAB_JOGADORA && !IS_PROF) setTeach(!Teach.on); teachBtn.blur(); });
+    if (LAB_JOGADORA || IS_PROF) teachBtn.style.display = 'none';   // v8.4: ensino so pela tela da professora
     area1Btn.addEventListener('click', (e) => { e.stopPropagation(); goArea1('botao'); area1Btn.blur(); });
     renderTeach();
     row.append(gear, area1Btn, teachBtn, vkBtn, btn);
@@ -1594,7 +1773,14 @@
   }
 
   window.addEventListener('keydown', (e) => {
-    if (e.isTrusted && !e.repeat && !e.ctrlKey && !e.altKey && (e.key || '').toLowerCase() === TEACH_KEY) { e.preventDefault(); setTeach(!Teach.on); return; }
+    if (e.isTrusted && !e.repeat && !e.ctrlKey && !e.altKey && (e.key || '').toLowerCase() === TEACH_KEY) {
+      e.preventDefault();
+      // v8.4: no /lab o Q antigo atrapalhava a Jogadora escolhida: agora o ensino e na tela da professora
+      if (LAB_JOGADORA) { setStatus('para ensinar use o botao "Professora" no topo do /lab'); return; }
+      if (IS_PROF) return;
+      setTeach(!Teach.on); return;
+    }
+    if (IS_PROF && e.isTrusted && (e.key === CFG.hotkey || e.key === 'F9')) { e.preventDefault(); return; }   // v8.4: a professora nao desliga por tecla
     if (e.isTrusted && !e.repeat && e.key === AREA1_KEY) { e.preventDefault(); goArea1('tecla Home'); return; }
     if (e.isTrusted && e.key === CFG.hotkey && Teach.on) { e.preventDefault(); setTeach(false); return; }
     if (e.key === 'F9' && e.isTrusted) { e.preventDefault(); setEnabled(false); }
@@ -1614,7 +1800,7 @@
   });
 
   window.EvadesAI = {
-    Teach, setTeach, goArea1,
+    Teach, setTeach, goArea1, ProfMode, IS_PROF,
     CFG, plan, sweptDistance, resetMotion, Vision, setEnabled, get enabled() { return enabled; },
     Brain, VisionMod, BlackBox, Observer, Upgrader, M, Pause, Stall, TRAINER,
     tick, step, VK, setVKOpen, setDirection, Bridge,

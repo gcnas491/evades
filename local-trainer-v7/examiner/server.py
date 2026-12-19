@@ -35,21 +35,47 @@ from neural import Neural
 from populacao import Populacao  # V8: varias Jogadoras
 def _ask_examinadora(msgs):
     import examiner as exmod
-    return exmod.ollama_chat(CFG, CFG["model"], msgs, fmt="json", timeout=CFG.get("llm_timeout_s", 900))
+    # v8.4: na selecao a Examinadora tem no maximo pop_llm_timeout_s (padrao 90 s); depois vai por sorteio
+    return exmod.ollama_chat(CFG, CFG["model"], msgs, fmt="json", timeout=CFG.get("pop_llm_timeout_s", 90))
 POP = Populacao(CFG, _ask_examinadora)
 NEU = POP.slots[0]          # J1 (a de sempre): chat, aulas pedidas e exames do cerebro antigo
 BEATS = {}                  # V8: ultimo sinal de cada Jogadora
+PROF = {"on": False, "t": 0.0, "desde": None}   # v8.4: tela da professora (voce joga, as redes param)
+
+def prof_ativa():
+    """v8.4: a tela da professora esta aberta (manda sinal a cada 5 s; sem sinal por 30 s = fechou)."""
+    if PROF["on"] and time.time() - PROF["t"] > 30:
+        PROF["on"] = False
+        log("professora: a tela fechou sem avisar; as redes voltaram a jogar")
+    return PROF["on"]
 
 def slot_q(raw_path):
     """V8: qual Jogadora fez o pedido (?w=0..3, ou c = a campea so jogando)"""
     v = (parse_qs(urlparse(raw_path).query).get("w") or ["0"])[0]
-    if v == "c":
-        return "c"
+    if v in ("c", "p"):          # c = a campea so jogando; p = v8.4 tela da professora
+        return v
     try:
         i = int(v)
     except ValueError:
         return 0
-    return i if 0 <= i < POP.n else 0
+    # v8.2: devolve o numero mesmo se a Jogadora foi desligada (antes caia na J1 e misturava os dados)
+    return i if 0 <= i < 10 else 0
+
+def salvar_jogadoras(n):
+    """v8.2: grava o numero de Jogadoras no config.json (vale tambem na proxima vez que abrir)"""
+    f = ROOT / "config.json"
+    try:
+        c = json.loads(f.read_text(encoding="utf-8"))
+        c["jogadoras"] = int(n)
+        tmp = f.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(c, ensure_ascii=False, indent=2), encoding="utf-8")
+        for _ in range(10):
+            try:
+                tmp.replace(f); break
+            except PermissionError:
+                time.sleep(0.1)
+    except Exception as e:
+        log(f"nao consegui gravar jogadoras no config.json: {e}")
 
 def neural_life(data, kind, w=0):
     """registra a vida na rede da Jogadora w; devolve True se a fase dela e da rede (sem exame do brain.js)."""
@@ -149,7 +175,8 @@ def score_ms(data):
 def trainer_cfg():
     return {"pauseOnDeath": bool(CFG.get("pause_on_death", True)), "pauseMaxMs": int(CFG.get("pause_max_s", 900)) * 1000,
             "stallNudgeMs": int(float(CFG.get("stall_nudge_s", 5)) * 1000), "stallLimitMs": int(float(CFG.get("stall_limit_s", 15)) * 1000),
-            "stallMinMove": float(CFG.get("stall_min_move", 1.5))}
+            "stallMinMove": float(CFG.get("stall_min_move", 1.5)),
+            "revanches": int(CFG.get("cur_revanches", 2))}   # v8.2: vidas de treino no lugar da morte antes de voltar para a Area 1
 
 def queue_exam(ep_id, data, what):
     """v5.6: manda para a Examinadora e diz a Jogadora para PAUSAR ate o exame acabar."""
@@ -199,12 +226,16 @@ class H(BaseHTTPRequestHandler):
             body = json.dumps(body, ensure_ascii=False).encode("utf-8")
         elif isinstance(body, str):
             body = body.encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (ConnectionError, OSError):
+            # v8.2: a aba fechou/recarregou antes da resposta (WinError 10053): nao e erro do laboratorio
+            pass
 
     def _json(self):
         n = int(self.headers.get("Content-Length", 0) or 0)
@@ -215,11 +246,19 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         path = unquote(urlparse(self.path).path)
         w = slot_q(self.path)
-        S = POP.slot(0 if w == "c" else w)
+        S = POP.slot(0 if w in ("c", "p") else w)
+        if w not in ("c", "p") and not POP.ativa(w) and path.startswith("/api/neural"):   # v8.2: Jogadora desligada
+            return self._send(200, {"ok": False, "desligada": True})
         if path in ("/", ""):
             self.send_response(302); self.send_header("Location", "/lab"); self.end_headers(); return
         if path == "/lab":
             return self._send(200, (ROOT / "examiner" / "lab.html").read_text(encoding="utf-8"), "text/html; charset=utf-8")
+        if path == "/professora":   # v8.4: voce joga numa tela grande e as redes aprendem
+            return self._send(200, (ROOT / "examiner" / "professora.html").read_text(encoding="utf-8"), "text/html; charset=utf-8")
+        if path == "/api/professora":
+            hs = NEU.human_stats() if hasattr(NEU, "human_stats") else {}
+            return self._send(200, {"on": prof_ativa(), "desde": PROF["desde"], "demos_total": NEU.demos_total(), "humano": hs,
+                                    "jogadoras": POP.n})
         if path == "/painel":
             return self._send(200, (ROOT / "examiner" / "painel.html").read_text(encoding="utf-8"), "text/html; charset=utf-8")
         if path == "/api/neural/demos":  # V7-2: suas jogadas guardadas
@@ -232,7 +271,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, NEU.demos(lim))
         if path == "/api/pop":  # V8: as Jogadoras (v8.1: ate 10)
             r = POP.resumo()
-            r["hosts"] = STATE.get("hosts") or []
+            r["hosts"] = (STATE.get("hosts") or [])[:POP.n]
             now = time.time()
             for j in r["jogadoras"]:
                 b = BEATS.get(j["slot"])
@@ -240,11 +279,18 @@ class H(BaseHTTPRequestHandler):
                 j["pausada"] = bool(b and b.get("paused"))
                 j["spd"] = b.get("spd") if b else None
             return self._send(200, r)
-        if path == "/api/neural":  # NEURAL-V7
+        if path == "/api/neural":  # NEURAL-V7 (v8.4: a tela da professora usa a campea so para mostrar a concordancia)
+            if w == "p":
+                c = POP.campea_get()
+                if not c.get("weights"):
+                    c = {**S.get(), "campea": False}
+                return self._send(200, c)
             return self._send(200, POP.campea_get() if w == "c" else S.get())
         if path == "/api/neural/sync":
-            if w == "c":
+            if w in ("c", "p"):
                 c = POP.campea_get(); c.pop("weights", None)
+                if w == "p":
+                    c["demos_total"] = NEU.demos_total()
                 return self._send(200, c)
             q = _UP.parse_qs(_UP.urlparse(self.path).query)
             try:
@@ -253,6 +299,7 @@ class H(BaseHTTPRequestHandler):
                 h = None
             r = S.sync(h)
             r["escola_seq"] = int(POP.st.get("escola_seq", 0))
+            r["professora"] = prof_ativa()
             return self._send(200, r)
         if path == "/api/neural/escola":  # V8.1: trechos das vidas que passaram de area (de todas)
             q = _UP.parse_qs(_UP.urlparse(self.path).query)
@@ -317,6 +364,34 @@ class H(BaseHTTPRequestHandler):
         except Exception as e:
             return self._send(400, {"erro": str(e)})
         w = slot_q(self.path)
+        if path == "/api/professora":   # v8.4: liga/desliga a tela da professora (e o sinal de vida dela)
+            on = bool(data.get("on"))
+            if on and not PROF["on"]:
+                PROF["desde"] = now_iso()
+                log("professora: VOCE vai jogar; todas as redes PARARAM e vao aprender com as suas jogadas")
+            elif not on and PROF["on"]:
+                log("professora: fim do ensino; as redes voltaram a jogar (vida nova da Area 1)")
+                PROF["desde"] = None
+            PROF["on"] = on; PROF["t"] = time.time()
+            return self._send(200, {"ok": True, "on": PROF["on"], "demos_total": NEU.demos_total()})
+        if w == "p":   # v8.4: a aba da tela da professora (voce jogando)
+            if path == "/api/heartbeat":
+                if PROF["on"]:
+                    PROF["t"] = time.time()
+                return self._send(200, {"ok": True, "trainer": {**trainer_cfg(), "pauseOnDeath": False}, "professora": prof_ativa()})
+            if path in ("/api/death", "/api/stall"):
+                nd = data.get("neural")
+                if isinstance(nd, dict) and nd.get("humano"):
+                    NEU.record_life(nd, "morte" if path == "/api/death" else "parada", data.get("aliveMs", 0))
+                return self._send(200, {"ok": True, "pause": False, "humano": True})
+            if path == "/api/neural/demo":
+                return self._send(200, NEU.add_demos(data))
+            if path == "/api/neural/sessao":
+                return self._send(200, NEU.sessao(data))
+            if path.startswith("/api/neural/"):
+                return self._send(200, {"ok": False, "erro": "a tela da professora nao salva pesos"})
+            if path in ("/api/event", "/api/brain-error"):
+                return self._send(200, {"ok": True})
         if w == "c":  # V8: a campea so joga (nao treina, nao manda mortes para ninguem)
             if path == "/api/heartbeat":
                 return self._send(200, {"ok": True, "trainer": {**trainer_cfg(), "pauseOnDeath": False}})
@@ -324,6 +399,17 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"ok": True, "pause": False, "campea": True})
             if path.startswith("/api/neural/"):
                 return self._send(200, {"ok": False, "erro": "a campea so joga"})
+        if path == "/api/pop/jogadoras":  # v8.2: botoes - e + do /lab
+            try:
+                n = int(data.get("n"))
+            except (TypeError, ValueError):
+                return self._send(400, {"ok": False, "erro": "n invalido"})
+            n = POP.resize(n)
+            CFG["jogadoras"] = n
+            salvar_jogadoras(n)
+            return self._send(200, {"ok": True, "n": n})
+        if not POP.ativa(w):   # v8.2: aba de uma Jogadora que foi desligada: nao mistura com a J1
+            return self._send(200, {"ok": False, "desligada": True, "pause": False})
         S = POP.slot(w)
         if path == "/api/pop/rodada":  # V8: selecao agora (pelo painel)
             r = POP.check_round(force=True)
@@ -363,10 +449,10 @@ class H(BaseHTTPRequestHandler):
                 S.record_life(data["neural"], "morte", data.get("aliveMs", 0))
                 return self._send(200, {"ok": True, "pause": False, "humano": True})
             data.pop("kind", None)
-            if w != 0:  # V8: J2..J4 so aprendem com a morte (sem exame, sem pausa, sem caixa-preta em disco)
+            if w != 0 or prof_ativa():  # V8: J2..J4 so aprendem com a morte (sem exame, sem pausa, sem caixa-preta em disco)
                 with LOCK:
                     STATE["deaths"] += int(data.get("count", 1) or 1)
-                if not data.get("paused"):
+                if not data.get("paused") and not prof_ativa():
                     neural_life(data, "morte", w)
                 return self._send(200, {"ok": True, "pause": False, "neural": S.tcfg["fase"], "w": w})
             paused = bool(data.get("paused"))
@@ -423,10 +509,10 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/heartbeat":
             BEATS[w] = {"t": time.time(), "paused": bool(data.get("paused")), "spd": data.get("spd") if isinstance(data.get("spd"), list) else None}
             if w != 0:
-                return self._send(200, {"ok": True, "trainer": {**trainer_cfg(), "pauseOnDeath": False}})
+                return self._send(200, {"ok": True, "trainer": {**trainer_cfg(), "pauseOnDeath": False}, "professora": prof_ativa()})
             STATE["last_heartbeat"] = now_iso(); STATE["alive_ms"] = data.get("aliveMs", 0); STATE["client_brain"] = data.get("brainVersion"); STATE["client_vision"] = data.get("visionVersion")
             STATE["client_paused"] = bool(data.get("paused"))
-            return self._send(200, {"ok": True, "trainer": trainer_cfg()})
+            return self._send(200, {"ok": True, "trainer": trainer_cfg(), "professora": prof_ativa()})
         if path == "/api/brain-error":
             STATE["brain_errors"] = (STATE["brain_errors"] + [{**data, "at": now_iso()}])[-10:]
             mod = MODULES.get(data.get("module", "brain"), BRAIN)
@@ -487,10 +573,10 @@ def main():
     hosts = []
     from populacao import hosts_padrao
     lista = list(CFG.get("pop_hosts") or [])
-    for h in hosts_padrao(POP.n):           # v8.1: ate 10 Jogadoras (127.0.0.1 .. 127.0.0.10)
+    for h in hosts_padrao(10):              # v8.2: abre os 10 enderecos ja (o numero de Jogadoras muda sem reiniciar)
         if h not in lista:
             lista.append(h)
-    for h in lista[:POP.n]:
+    for h in lista[:10]:
         if h == "127.0.0.1":
             hosts.append(h); continue
         try:
@@ -500,11 +586,11 @@ def main():
         except OSError as e:
             log(f"AVISO: nao consegui abrir {h}:{port} ({e}); essa Jogadora vai usar 127.0.0.1 (fica mais lenta)")
             hosts.append("127.0.0.1")
-    while len(hosts) < POP.n:
+    while len(hosts) < 10:
         hosts.append("127.0.0.1")
     STATE["hosts"] = hosts
-    log(f"Laboratorio v8.1 ativo: http://127.0.0.1:{port}/lab  ({POP.n} Jogadoras: " + ", ".join(f"J{i+1}={h}" for i, h in enumerate(hosts)) + f") | J1: fase {NEU.tcfg['fase']}, pesos v{NEU.st['version']}")
-    log(f"                   painel http://127.0.0.1:{port}/painel   | cerebro v{BRAIN.current_version()} | visao v{VISION.current_version()} | modelo {CFG['model']} | olheiro {CFG.get('vision_model') or 'desligado'} | selecao a cada {CFG.get('pop_rodada_vidas', 20)} vidas")
+    log(f"Laboratorio v8.4 ativo: http://127.0.0.1:{port}/lab  ({POP.n} Jogadoras: " + ", ".join(f"J{i+1}={h}" for i, h in enumerate(hosts[:POP.n])) + f") | J1: fase {NEU.tcfg['fase']}, pesos v{NEU.st['version']} | rede 326-128-128 (3 quadros + energia, v9.6) | tela da professora: /professora")
+    log(f"                   painel http://127.0.0.1:{port}/painel   | cerebro v{BRAIN.current_version()} | visao v{VISION.current_version()} | modelo {CFG['model']} | olheiro {CFG.get('vision_model') or 'desligado'} | selecao a cada {CFG.get('pop_rodada_vidas', 10)} provas da Area 1 (ou {CFG.get('pop_rodada_max_min', 20)} min) | revanches {CFG.get('cur_revanches', 2)}")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

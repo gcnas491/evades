@@ -4,9 +4,9 @@ backups/
 *.zip
 *.exe
 *.pdb
-*.logdata/v9/*
+*.log
+data/v9/*
 !data/v9/config.json
-local-trainer-v7/data/
 local-trainer-v7/backups/
 backups/
 target/
@@ -20,3 +20,5 @@ data/v9/quadros/
 data/v9/reais/
 local-trainer-v7/data/neural/versoes/
 local-trainer-v7/data/neural/pop/*/versoes/
+
+__pycache__/

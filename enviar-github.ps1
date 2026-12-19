@@ -1,4 +1,4 @@
-# enviar-github.ps1 (v3: mostra cada arquivo)
+# enviar-github.ps1 (v4: mostra cada arquivo, apagados vao por git rm)
 # Envia as mudancas do projeto para o GitHub aos poucos (em lotes pequenos).
 #  - Respeita o .gitignore
 #  - Pode ser interrompido (Ctrl+C) e executado de novo: continua de onde parou
@@ -193,13 +193,27 @@ foreach ($lote in $lotes) {
     }
     Write-Host "  preparando o commit..." -ForegroundColor Cyan
 
-    $tmp = [System.IO.Path]::GetTempFileName()
-    $conteudo = (($lote -join [string][char]0) + [char]0)
-    [System.IO.File]::WriteAllText($tmp, $conteudo, (New-Object System.Text.UTF8Encoding($false)))
-    $argLista = "--pathspec-from-file=$tmp"
-    git -c core.safecrlf=false --literal-pathspecs add -A $argLista --pathspec-file-nul
-    $okAdd = ($LASTEXITCODE -eq 0)
-    Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+    # v4: apagados vao por "git rm --cached" (o "git add" recusa caminhos que o .gitignore cobre);
+    # o resto vai por "git add -f": a lista ja veio filtrada pelo .gitignore, entao o -f so
+    # serve para os arquivos que o Git ja rastreia dentro de pastas ignoradas.
+    $apagados = @($lote | Where-Object { -not (Test-Path -LiteralPath $_) })
+    $existem = @($lote | Where-Object { Test-Path -LiteralPath $_ })
+    $okAdd = $true
+    foreach ($grupo in @(@{ cmd = 'rm'; itens = $apagados }, @{ cmd = 'add'; itens = $existem })) {
+        if ($grupo.itens.Count -eq 0) { continue }
+        $tmp = [System.IO.Path]::GetTempFileName()
+        $conteudo = (($grupo.itens -join [string][char]0) + [char]0)
+        [System.IO.File]::WriteAllText($tmp, $conteudo, (New-Object System.Text.UTF8Encoding($false)))
+        $argLista = "--pathspec-from-file=$tmp"
+        if ($grupo.cmd -eq 'rm') {
+            git --literal-pathspecs rm --cached -q --ignore-unmatch $argLista --pathspec-file-nul
+        } else {
+            git -c core.safecrlf=false -c advice.addIgnoredFile=false --literal-pathspecs add -A -f $argLista --pathspec-file-nul
+        }
+        if ($LASTEXITCODE -ne 0) { $okAdd = $false }
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        if (-not $okAdd) { break }
+    }
     if (-not $okAdd) { Falha "Nao consegui preparar o lote $n (git add). Rode de novo." }
 
     git diff --cached --quiet
