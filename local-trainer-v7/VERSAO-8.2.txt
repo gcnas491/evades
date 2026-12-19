@@ -1,0 +1,17 @@
+Laboratorio Evades IA v8.1 -> v8.2
+
+O que muda:
+  1. 6 Jogadoras (antes 10) e botoes  -  e  +  no topo do /lab para diminuir/aumentar na hora (1 a 10).
+     Quem sai guarda os pesos no disco e volta igual quando voce aumentar de novo.
+  2. Didatica nova PROVA + REVANCHE:
+     - toda vida que comeca na Area 1 e uma PROVA (o objetivo: 40 areas seguidas sem morrer);
+     - depois de morrer ela treina o trecho que a matou em 2 REVANCHES e volta para a Area 1.
+       (antes ela renascia para sempre na area onde morreu: varias ficavam morrendo em 2 s, 100+ vidas)
+     - so as provas contam no placar e no recorde: todas fazem o mesmo teste.
+  3. A rodada fecha com 10 provas de cada OU a cada 20 min (quem tem menos de 4 provas fica fora
+     da selecao). Antes uma Jogadora lenta segurava a selecao por mais de um dia (rodada 36 parada).
+  4. Consertos do log: "clipe da morte nao salvo [WinError 2/5]", numeros de morte repetidos e o
+     "ConnectionAbortedError [WinError 10053]" quando uma aba fecha antes da resposta.
+
+Rode na pasta evades (a que tem local-trainer-v7):  py atualizar_para_v8_2.py
+Pesos, vidas, Escola, suas jogadas e a campea ficam como estao.

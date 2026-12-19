@@ -31,15 +31,34 @@
  *    - a ESCOLA: quando uma vida atravessa uma area, o trecho que levou ate la (sem o fim que matou)
  *      vai para o servidor e TODAS as Jogadoras revisam esses trechos (peso_escola).
  *    - suas jogadas (Q) chegam nas outras Jogadoras em segundos (antes so depois de ~250 KB).
+ *  v8.3:
+ *    - premio de avanco so pelo trecho NOVO da area (o ponto mais longe que ela ja chegou nesta area).
+ *      Recuar para desviar nao e castigado e ir e voltar nao rende premio.
+ *    - pellets (parados no mundo) nao entram mais como inimigos na visao.
+ *  v8.4: REDE MAIOR E COM MEMORIA CURTA
+ *    - entradas 108 -> 216: as 108 de agora + o quanto cada uma MUDOU nos ultimos ~0,15 s
+ *      (inimigo chegando mais perto, mudando de lado, parede aparecendo). Antes a rede so via uma foto;
+ *      agora ve o movimento, e isso ajuda a prever trajetorias.
+ *    - camadas escondidas 64 -> 128 (4x mais pesos para aprender padroes de desvio).
+ *    - a rede antiga NAO se perde: os pesos dela sao copiados para dentro da rede nova (alargamento).
+ *      Logo depois de trocar, a rede nova joga EXATAMENTE como a antiga; os neuronios novos comecam
+ *      sem influencia e vao ganhando peso conforme aprendem.
+ *    - tempo vivo contado so com o jogo rodando (PC dormindo ou aba parada nao vira vida de horas).
+ *    - ?w=p = a tela da PROFESSORA: voce joga, as redes param e aprendem com voce.
  * ===================================================================== */
 (function () {
   'use strict';
-  const FEAT = 'v7-108';
-  const VERSAO = '8.1';
+  const FEAT = 'v96-326', FEAT_DADOS = 'v7-108', FEAT_ANTIGA = 'v7-108', FEAT_216 = 'v84-216';   // v9.6: 3 quadros + energia   // v8.4: rede nova; jogadas guardadas continuam com 108
+  const VERSAO = '8.4';
   const QS = (typeof location !== 'undefined' && location.search) ? new URLSearchParams(location.search) : null;
   const SLOT = QS && QS.get('w') !== null ? String(QS.get('w')) : '0';
   const CAMPEA = SLOT === 'c';
-  const NS = 16, VIEW = 10, NA = 9, NIN = NS * 5 + 16 + 3 + NA, NH = 64;
+  const PROF = SLOT === 'p';            // v8.4: tela da professora (voce joga; essa aba nao salva pesos)
+  const NS = 16, VIEW = 10, NA = 9, NBASE = NS * 5 + 16 + 3 + NA, NH = 128, NH_ANTIGA = 64;
+  const NIN_216 = NBASE * 2;            // v8.4: 108 de agora + 108 de mudanca
+  const NIN = NBASE * 3 + 2;            // v9.6: + 108 de mudanca em ~0,3 s (aceleracao) + energia (2)
+  const NMOV = NBASE - NA;              // a ultima acao (9) nao entra na parte de mudanca
+  const MEM_MS = 150, MEM_ESCALA = 3, MEM2_MS = 300, ENERGIA_VOID = 5 / 30;
   const SQ = Math.SQRT1_2;
   const DIRS = [[0, 0], [1, 0], [SQ, SQ], [0, 1], [-SQ, SQ], [-1, 0], [-SQ, -SQ], [0, -1], [SQ, -SQ]];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -47,7 +66,7 @@
 
   /* ---------------- entradas da rede ---------------- */
   function features(s, prevAction) {
-    const x = new Float32Array(NIN);
+    const x = new Float32Array(NBASE);
     const p = s.p || { x: 0, y: 0, r: 0.47, v: 5 };
     const best = new Float32Array(NS).fill(1e9);
     for (const e of s.enemies || []) {
@@ -84,6 +103,47 @@
     return x;
   }
 
+  /* v8.4: memoria curta. v9.6: x = [108 de agora, mudanca desde ~0,15 s, mudanca desde ~0,3 s, energia, voidborne pronto]
+   * Com duas mudancas a rede ve velocidade E aceleracao (inimigos que aceleram/freiam nas areas 10-40). */
+  function featuresMem(s, prevAction, now, mem) {
+    const b = features(s, prevAction), x = new Float32Array(NIN);
+    x.set(b, 0);
+    const achar = ms => {
+      let o = null;
+      for (let i = mem.length - 1; i >= 0; i--) if (now - mem[i].at >= ms) { o = mem[i]; break; }
+      if (!o && mem.length && now - mem[0].at >= ms * 0.4) o = mem[0];
+      return o;
+    };
+    const o1 = achar(MEM_MS), o2 = achar(MEM2_MS);
+    if (o1) for (let i = 0; i < NMOV; i++) x[NBASE + i] = clamp((b[i] - o1.x[i]) * MEM_ESCALA, -1, 1);
+    if (o2) for (let i = 0; i < NMOV; i++) x[NBASE * 2 + i] = clamp((b[i] - o2.x[i]) * MEM_ESCALA * 0.5, -1, 1);
+    const en = Number.isFinite(s.energia) ? clamp(s.energia, 0, 1) : 0;
+    x[NBASE * 3] = en; x[NBASE * 3 + 1] = en >= ENERGIA_VOID - 0.01 ? 1 : 0;
+    if (!mem.length || mem[mem.length - 1].at !== now) mem.push({ at: now, x: b });
+    while (mem.length > 2 && now - mem[1].at > MEM2_MS * 2) mem.shift();
+    return x;
+  }
+  /* v9.6: energia pela BARRA AZUL em cima da Jogadora (so pixels). f = quadro RGBA, (pcx, pcy) = centro dela
+   * no quadro, ppt = pixels por tile. Devolve 0..1 (fracao cheia) ou null se nao achou a barra. */
+  function energyFromPixels(f, pcx, pcy, ppt) {
+    if (!f || !f.data) return null;
+    const { data, w, h } = f, half = Math.round(ppt * 0.75);
+    let melhor = 0, achou = false;
+    const y0 = Math.max(0, Math.round(pcy - ppt * 1.1)), y1 = Math.min(h - 1, Math.round(pcy - ppt * 0.4));
+    for (let y = y0; y <= y1; y++) {
+      let n = 0, fundo = 0;
+      for (let x = Math.max(0, Math.round(pcx - half)); x <= Math.min(w - 1, Math.round(pcx + half)); x++) {
+        const i = (y * w + x) * 4, r = data[i], g = data[i + 1], bl = data[i + 2];
+        if (bl > 170 && r < 90 && g < 90) n++;
+        else if (Math.abs(r - g) < 25 && bl - r > 8 && bl - r < 60 && r < 200) fundo++;
+      }
+      if (n > melhor) melhor = n;
+      if (n || fundo > ppt * 0.5) achou = true;
+    }
+    return achou ? clamp(melhor / Math.max(1, ppt), 0, 1) : null;
+  }
+  const base108 = x => (x.length > NBASE ? x.subarray(0, NBASE) : x);
+
   /* ---------------- rede neural (MLP com Adam) ---------------- */
   function dense(nin, nout, scale) {
     const W = new Float32Array(nin * nout), s = (scale || 1) * Math.sqrt(1 / nin);
@@ -95,9 +155,10 @@
   }
   const LAYERS = ['L1', 'L2', 'P', 'V'];
   function affine(L, inp, out, act) {
+    const n = Math.min(L.nin, inp.length);     // v8.4: jogadas guardadas com 108 = sem a parte de mudanca (zeros)
     for (let j = 0; j < L.nout; j++) {
       let z = L.b[j];
-      for (let i = 0, k = j; i < L.nin; i++, k += L.nout) z += inp[i] * L.W[k];
+      for (let i = 0, k = j; i < n; i++, k += L.nout) z += inp[i] * L.W[k];
       out[j] = act ? Math.tanh(z) : z;
     }
     return out;
@@ -123,7 +184,8 @@
   function backLayer(L, G, inp, dOut, needIn) {
     const dIn = needIn ? new Float32Array(L.nin) : null;
     for (let j = 0; j < L.nout; j++) G.b[j] += dOut[j];
-    for (let i = 0; i < L.nin; i++) {
+    const n = Math.min(L.nin, inp.length);
+    for (let i = 0; i < n; i++) {
       const xi = inp[i]; let acc = 0; const base = i * L.nout;
       for (let j = 0; j < L.nout; j++) { G.W[base + j] += xi * dOut[j]; if (needIn) acc += L.W[base + j] * dOut[j]; }
       if (needIn) dIn[i] = acc;
@@ -164,7 +226,61 @@
     for (const k of LAYERS) out[k] = { nin: net[k].nin, nout: net[k].nout, W: r(net[k].W), b: r(net[k].b) };
     return out;
   }
+  /* v8.4: rede antiga (108 -> 64 -> 64) vira a rede nova (216 -> 128 -> 128) SEM mudar o que ela faz:
+   * os pesos antigos vao para o canto da matriz nova; neuronio novo comeca sem influencia na saida. */
+  function widen(o) {
+    const rnd = (s) => (Math.random() * 2 - 1) * s * 1.73;
+    const L1 = { nin: NIN, nout: NH, W: new Float32Array(NIN * NH), b: new Float32Array(NH) };
+    const s1 = Math.sqrt(1 / NIN);
+    for (let i = 0; i < NIN; i++) for (let j = 0; j < NH; j++) {
+      const k = i * NH + j;
+      if (i < NBASE && j < NH_ANTIGA) L1.W[k] = o.L1.W[i * NH_ANTIGA + j];
+      else if (j >= NH_ANTIGA) L1.W[k] = rnd(s1);
+    }
+    for (let j = 0; j < NH_ANTIGA; j++) L1.b[j] = o.L1.b[j];
+    const L2 = { nin: NH, nout: NH, W: new Float32Array(NH * NH), b: new Float32Array(NH) };
+    const s2 = Math.sqrt(1 / NH);
+    for (let i = 0; i < NH; i++) for (let j = 0; j < NH; j++) {
+      const k = i * NH + j;
+      if (i < NH_ANTIGA && j < NH_ANTIGA) L2.W[k] = o.L2.W[i * NH_ANTIGA + j];
+      else if (j >= NH_ANTIGA) L2.W[k] = rnd(s2);
+    }
+    for (let j = 0; j < NH_ANTIGA; j++) L2.b[j] = o.L2.b[j];
+    const out = (L) => {
+      const R = { nin: NH, nout: L.nout, W: new Float32Array(NH * L.nout), b: Float32Array.from(L.b) };
+      for (let i = 0; i < NH_ANTIGA; i++) for (let j = 0; j < L.nout; j++) R.W[i * L.nout + j] = L.W[i * L.nout + j];
+      return R;
+    };
+    return { feat: FEAT, L1, L2, P: out(o.P), V: out(o.V), alargada: true };
+  }
+  function deserializeAntiga(o) {
+    if (!o || o.feat !== FEAT_ANTIGA || o.nin !== NBASE || o.nh !== NH_ANTIGA) return null;
+    const net = {};
+    for (const k of LAYERS) {
+      const L = o[k]; if (!L || !Array.isArray(L.W)) return null;
+      net[k] = { nin: L.nin, nout: L.nout, W: Float32Array.from(L.W), b: Float32Array.from(L.b) };
+      if (net[k].W.length !== L.nin * L.nout) return null;
+    }
+    return widen(net);
+  }
+  /* v9.6: rede v84-216 -> v96-326 sem perder nada: as 216 entradas antigas mantem os pesos, as novas comecam em 0
+   * (logo depois de trocar ela joga EXATAMENTE como antes; as entradas novas vao ganhando peso no treino). */
+  function widen216(o) {
+    if (!o || o.nin !== NIN_216 || o.nh !== NH) return null;
+    const net = { feat: FEAT, alargada216: true };
+    for (const k of LAYERS) {
+      const L = o[k]; if (!L || !Array.isArray(L.W) || L.W.length !== L.nin * L.nout) return null;
+      if (k === 'L1') {
+        const W = new Float32Array(NIN * NH);
+        for (let i = 0; i < NIN_216; i++) for (let j = 0; j < NH; j++) W[i * NH + j] = L.W[i * NH + j];
+        net[k] = { nin: NIN, nout: NH, W, b: Float32Array.from(L.b) };
+      } else net[k] = { nin: L.nin, nout: L.nout, W: Float32Array.from(L.W), b: Float32Array.from(L.b) };
+    }
+    return net;
+  }
   function deserialize(o) {
+    if (o && o.feat === FEAT_ANTIGA) return deserializeAntiga(o);
+    if (o && o.feat === FEAT_216) return widen216(o);
     if (!o || o.feat !== FEAT || o.nin !== NIN || o.nh !== NH) return null;
     const net = { feat: FEAT };
     for (const k of LAYERS) {
@@ -191,6 +307,7 @@
     tick: 0, updates: 0, samples: 0, lossBC: 0, lossV: 0, ent: 0, gnorm: 0,
     life: null, lastSave: 0, saving: false, origin: (typeof location !== 'undefined' ? location.origin : ''),
     // v7.2: VOCE como professora
+    mem: [], hmem: [], activeMs: 0, gapMs: 0, lastTickAt: 0,   // v8.4: memoria curta + relogio do jogo
     human: false, hbuf: [], hbufMax: 40000, hSamples: 0, hPending: [], hLife: null, hLast: null, hTick: 0, hUploading: false, cutTotal: 0,
     // v7.3: prova fixa com 1 de cada 10 jogadas suas (a rede NUNCA treina nelas) e sessoes de ensino
     htest: [], htestMax: 3000, sess: null,
@@ -199,14 +316,23 @@
     // v8.1: suas jogadas novas (contagem do servidor), a Escola e o trecho da vida atual
     demosTotal: -1, demosAt: 0, ebuf: [], ebufMax: 30000, escolaSeq: 0, escolaLoading: false, lifeX: [], lifeXMax: 6000, pendingArea: 0,
     newLife() {
-      this.life = { start: performance.now(), ticks: 0, netActs: 0, agree: 0, overrides: 0, progress: 0, reward: 0, maxDanger: 0,
-        area0: null, areaMax: null, crossed: 0, crossIdx: 0 };
-      this.lifeX = []; this.pendingArea = 0;
+      this.life = { start: performance.now(), ticks: 0, netActs: 0, agree: 0, overrides: 0, progress: 0, reward: 0, maxDanger: 0, travelA: 0, bestA: 0,
+        area0: null, areaMax: null, crossed: 0, crossIdx: 0, activeMs: 0, gapMs: 0, lastAt: 0 };
+      this.lifeX = []; this.pendingArea = 0; this.mem = [];
     },
-    newHumanLife() { this.hLife = { start: performance.now(), ticks: 0, agree: 0, recorded: 0 }; this.hLast = null; },
+    newHumanLife() { this.hLife = { start: performance.now(), ticks: 0, agree: 0, recorded: 0, activeMs: 0, gapMs: 0, lastAt: 0 }; this.hLast = null; this.hmem = []; },
   };
   NN.opt = makeAdam(NN.net); NN.newLife(); NN.newHumanLife();
 
+  /* v8.4: relogio do jogo. Soma so o tempo entre decisoes (no maximo 0,25 s por vez).
+   * Se a aba parou (PC dormindo, aba escondida, pausa), o buraco vai para gapMs e nao conta como vida. */
+  function clockTick(L, now) {
+    if (L.lastAt) {
+      const dt = now - L.lastAt;
+      if (dt > 0) { L.activeMs += Math.min(dt, 250); if (dt > 2000) L.gapMs += dt; }
+    }
+    L.lastAt = now;
+  }
   function api(path, body) {
     if (typeof fetch === 'undefined') return Promise.reject(new Error('sem fetch'));
     const opt = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' };
@@ -218,7 +344,11 @@
       if (j.cfg) Object.assign(CFG, j.cfg);
       NN.cfgVersion = j.cfg_version; NN.epoch = j.epoch;
       const net = deserialize(j.weights);
-      if (net) { NN.net = net; NN.opt = makeAdam(net); console.info('[Neural] pesos carregados: versao', j.version, 'fase', CFG.fase); }
+      if (net) {
+        NN.net = net; NN.opt = makeAdam(net);
+        console.info('[Neural] pesos carregados: versao', j.version, 'fase', CFG.fase, net.alargada ? '(rede antiga 108-64-64 alargada para 216-128-128, joga igual)' : '');
+        if (net.alargada) { delete net.alargada; setTimeout(() => save('rede alargada v8.4'), 3000); }
+      }
       else { NN.net = newNet(); NN.opt = makeAdam(NN.net); console.info('[Neural] rede nova (pesos aleatorios), fase', CFG.fase); }
       NN.ready = true;
     } catch (e) { console.warn('[Neural] servidor sem /api/neural; rede local sem salvar', e); NN.ready = true; }
@@ -228,8 +358,8 @@
   async function loadDemos() {
     try {
       const j = await api('/demos?limit=30000');
-      if (!j || j.feat !== FEAT || !Array.isArray(j.samples)) return;
-      const ok = j.samples.filter(s => Array.isArray(s.x) && s.x.length === NIN && s.t >= 0 && s.t < NA)
+      if (!j || j.feat !== FEAT_DADOS || !Array.isArray(j.samples)) return;
+      const ok = j.samples.filter(s => Array.isArray(s.x) && s.x.length === NBASE && s.t >= 0 && s.t < NA)
         .map(s => ({ x: Float32Array.from(s.x), t: s.t | 0, at: -1, p: s.p === 1 && isTest(s.x) }));
       NN.htest = ok.filter(s => s.p).slice(-NN.htestMax);
       NN.hbuf = ok.filter(s => !s.p);
@@ -262,7 +392,7 @@
         }
       }
       // v8.1: a Escola cresceu (alguma Jogadora atravessou uma area)
-      if (!CAMPEA && Number.isFinite(j.escola_seq) && j.escola_seq !== NN.escolaSeq) loadEscola(j.escola_seq);
+      if (!CAMPEA && !PROF && Number.isFinite(j.escola_seq) && j.escola_seq !== NN.escolaSeq) loadEscola(j.escola_seq);
       if (performance.now() - NN.lastSave > 60000) save('periodico');
     } catch (_) {}
   }
@@ -273,8 +403,8 @@
     try {
       if (seq < NN.escolaSeq) { NN.ebuf = []; NN.escolaSeq = 0; }          // servidor com outra Escola
       const j = await api('/escola?since=' + NN.escolaSeq);
-      if (j && j.feat === FEAT && Array.isArray(j.samples)) {
-        for (const s of j.samples) if (Array.isArray(s.x) && s.x.length === NIN && s.t >= 0 && s.t < NA) NN.ebuf.push({ x: Float32Array.from(s.x), t: s.t | 0 });
+      if (j && j.feat === FEAT_DADOS && Array.isArray(j.samples)) {
+        for (const s of j.samples) if (Array.isArray(s.x) && s.x.length === NBASE && s.t >= 0 && s.t < NA) NN.ebuf.push({ x: Float32Array.from(s.x), t: s.t | 0 });
         if (NN.ebuf.length > NN.ebufMax) NN.ebuf.splice(0, NN.ebuf.length - NN.ebufMax);
         NN.escolaSeq = j.seq | 0;
       }
@@ -299,7 +429,7 @@
       humanos: NN.hbuf.length, prova: NN.htest.length, cortados: NN.cutTotal, escola: NN.ebuf.length };
   }
   function save(why) {
-    if (CAMPEA || NN.saving || NN.epoch < 0) return;
+    if (CAMPEA || PROF || NN.saving || NN.epoch < 0) return;
     NN.saving = true; NN.lastSave = performance.now();
     api('/save', { epoch: NN.epoch, why, weights: serialize(NN.net), stats: stats() })
       .catch(() => {}).finally(() => { NN.saving = false; });
@@ -328,6 +458,26 @@
     }
     NN.gnorm = adamStep(NN.net, NN.opt, G, n, lr, 1.0);
     NN.lossBC = NN.lossBC * 0.95 + (loss / n) * 0.05; NN.ent = NN.ent * 0.95 + (ent / n) * 0.05; NN.updates++;
+  }
+  /* v9.6: treino com as NOTAS de todas as teclas (alvo suave) e peso por exemplo.
+   * it = { x, t, q (9 probabilidades-alvo ou null = so a tecla t), w (peso) } */
+  function trainSoft(net, opt, items, lr) {
+    if (!items.length) return null;
+    const G = zeroGrads(net); let loss = 0, ent = 0, sw = 0;
+    for (const it of items) {
+      const f = forward(net, it.x), p = softmax(f.z, 1), w = it.w > 0 ? it.w : 1;
+      const dz = new Float32Array(NA);
+      for (let j = 0; j < NA; j++) {
+        const alvo = it.q ? it.q[j] : (j === it.t ? 1 : 0);
+        dz[j] = w * (p[j] - alvo);
+        if (alvo > 0) loss -= w * alvo * Math.log(p[j] + 1e-8);
+        ent -= p[j] * Math.log(p[j] + 1e-8);
+      }
+      sw += w;
+      backward(net, G, f, dz, 0);
+    }
+    const gnorm = adamStep(net, opt, G, Math.max(1, sw), lr, 1.0);
+    return { loss: loss / Math.max(1e-6, sw), ent: ent / items.length / Math.log(NA), gnorm };
   }
   /* A2C: ator-critico com vantagem; + um pouco de imitacao (peso_imitacao) para nao esquecer o professor */
   function trainRL(bootstrapX, done) {
@@ -382,7 +532,12 @@
     let danger = 0; for (let k = 0; k < NS; k++) danger = Math.max(danger, x[k * 5]);
     NN.life.progress += Math.max(0, fwd) * dt;
     NN.life.maxDanger = Math.max(NN.life.maxDanger, danger);
-    return CFG.r_avanco * fwd * dt + CFG.r_sobreviver * dt * 10 - CFG.r_perigo * danger * danger;
+    // v8.3: so o trecho novo da area vale premio (recorde de distancia nesta area)
+    const L = NN.life;
+    L.travelA = (L.travelA || 0) + fwd * dt;
+    const novo = Math.max(0, L.travelA - (L.bestA || 0));
+    if (novo > 0) L.bestA = L.travelA;
+    return CFG.r_avanco * novo + CFG.r_sobreviver * dt * 10 - CFG.r_perigo * danger * danger;
   }
 
   /* chamado pela Jogadora a cada decisao. teacherPlan = brain.js (professor) */
@@ -391,7 +546,8 @@
     if (!NN.ready || !NN.enabled) return res;
     const t0 = performance.now();
     const prev = (info && Number.isFinite(info.prevAction)) ? info.prevAction : 0;
-    const x = features(s, prev);
+    clockTick(NN.life, now);
+    const x = featuresMem(s, prev, now, NN.mem);
     const f = forward(NN.net, x);
     const teacher = res.action | 0;
     const greedy = argmax(f.z);
@@ -409,7 +565,7 @@
     if (info && Number.isFinite(info.area)) {
       const L = NN.life;
       if (L.area0 === null) { L.area0 = info.area; L.areaMax = info.area; }
-      else if (info.area > L.areaMax) { const d = info.area - L.areaMax; L.areaMax = info.area; L.crossed += d; L.crossIdx = NN.lifeX.length; NN.pendingArea += d; }
+      else if (info.area > L.areaMax) { const d = info.area - L.areaMax; L.areaMax = info.area; L.crossed += d; L.crossIdx = NN.lifeX.length; NN.pendingArea += d; L.travelA = 0; L.bestA = 0; }
     }
     NN.buf.push({ x, t: teacher, at: now }); if (NN.buf.length > NN.bufMax) NN.buf.splice(0, NN.buf.length - NN.bufMax);
 
@@ -468,16 +624,17 @@
   function observeHuman(s, now, action, info) {
     if (!NN.ready) return null;
     const prev = (info && Number.isFinite(info.prevAction)) ? info.prevAction : 0;
-    const x = features(s, prev);
+    const x = featuresMem(s, prev, now, NN.hmem);
     const f = forward(NN.net, x);
     const greedy = argmax(f.z);
     action = clamp(action | 0, 0, NA - 1);
     if (NN.hLast && NN.hLast.at === now) return greedy;
+    clockTick(NN.hLife, now);
     NN.hLast = { at: now };
     NN.hLife.ticks++; if (greedy === action) NN.hLife.agree++;
     if (!(info && info.afk)) {                       // parada ha muito tempo (longe do teclado) nao ensina
-      const xr = Array.from(x, q => Math.round(q * 1000) / 1000);
-      if (isTest(xr)) { NN.htest.push({ x: Float32Array.from(xr), t: action, at: now }); if (NN.htest.length > NN.htestMax) NN.htest.shift(); }
+      const xr = Array.from(base108(x), q => Math.round(q * 1000) / 1000);   // v8.4: guarda as 108 (vale para todas as redes)
+      if (isTest(xr)) { NN.htest.push({ x, t: action, at: now }); if (NN.htest.length > NN.htestMax) NN.htest.shift(); }
       else { NN.hbuf.push({ x, t: action, at: now }); if (NN.hbuf.length > NN.hbufMax) NN.hbuf.splice(0, NN.hbuf.length - NN.hbufMax); }
       NN.hSamples++; NN.hLife.recorded++;
       NN.hPending.push({ x: xr, t: action, at: now });
@@ -492,7 +649,7 @@
       if (k >= 200 && !NN.hUploading) {
         const batch = NN.hPending.splice(0, k).map(p => ({ x: p.x, t: p.t }));
         NN.hUploading = true;
-        api('/demo', { feat: FEAT, samples: batch }).catch(() => {}).finally(() => { NN.hUploading = false; });
+        api('/demo', { feat: FEAT_DADOS, samples: batch }).catch(() => {}).finally(() => { NN.hUploading = false; });
       }
     }
     NN.lastProbs = softmax(f.z, 1); NN.lastNet = greedy; NN.lastTeacher = action;
@@ -502,7 +659,7 @@
     if (!NN.hPending.length || NN.hUploading) return;
     const batch = NN.hPending.splice(0, NN.hPending.length).map(p => ({ x: p.x, t: p.t }));
     NN.hUploading = true;
-    api('/demo', { feat: FEAT, samples: batch }).catch(() => {}).finally(() => { NN.hUploading = false; });
+    api('/demo', { feat: FEAT_DADOS, samples: batch }).catch(() => {}).finally(() => { NN.hUploading = false; });
   }
   /* liga/desliga VOCE como professora. A vida que estava em andamento e descartada (nao conta) */
   function setHuman(on) {
@@ -541,7 +698,7 @@
       }
       flushHuman(now);
       const H = NN.hLife;
-      const body = { humano: true, kind, aliveMs: Math.round(now - H.start), ticks: H.ticks, recorded: H.recorded, cortados: cut,
+      const body = { humano: true, kind, aliveMs: Math.round(Math.min(now - H.start, H.activeMs || (now - H.start))), pausaMs: Math.round(H.gapMs), ticks: H.ticks, recorded: H.recorded, cortados: cut,
         agree: H.ticks ? +(H.agree / H.ticks).toFixed(3) : 0, epoch: NN.epoch, humanos: NN.hbuf.length };
       NN.newHumanLife();
       return body;
@@ -555,16 +712,17 @@
     }
     const L = NN.life, aliveMs = Math.round(now - L.start);
     // v8.1: a vida atravessou area(s): o trecho ate a ultima travessia vai para a Escola de todas
-    if (!CAMPEA && L.crossed >= 1 && L.crossIdx > 20 && typeof fetch !== 'undefined') {
+    if (!CAMPEA && !PROF && L.crossed >= 1 && L.crossIdx > 20 && typeof fetch !== 'undefined') {
       const tr = NN.lifeX.slice(Math.max(0, L.crossIdx - 4000), L.crossIdx)
-        .map(r => ({ x: Array.from(r.x, q => Math.round(q * 1000) / 1000), t: r.t }));
-      api('/escola', { feat: FEAT, cruzou: L.crossed, samples: tr }).catch(() => {});
+        .map(r => ({ x: Array.from(base108(r.x), q => Math.round(q * 1000) / 1000), t: r.t }));
+      api('/escola', { feat: FEAT_DADOS, cruzou: L.crossed, samples: tr }).catch(() => {});
     }
     const body = Object.assign({
       kind, aliveMs, fase: CFG.fase, ticks: L.ticks, netActs: L.netActs, overrides: L.overrides,
       agree: L.ticks ? +(L.agree / L.ticks).toFixed(3) : 0, progress: +L.progress.toFixed(2),
       reward: +L.reward.toFixed(3), maxDanger: +L.maxDanger.toFixed(2), epoch: NN.epoch,
       area0: L.area0, cruzou: L.crossed,
+      ativoMs: Math.round(L.activeMs), pausaMs: Math.round(L.gapMs),   // v8.4: tempo de jogo de verdade
     }, stats(), extra || {});
     NN.last = null; NN.newLife();
     if (performance.now() - NN.lastSave > 20000) save(kind);
@@ -572,8 +730,14 @@
     return body;              // vai junto com a morte para /api/death
   }
 
+  /* v8.4: enquanto voce ensina na tela da professora, as redes ficam paradas revisando as SUAS jogadas */
+  function offlineTrain() {
+    if (!NN.ready || CAMPEA || PROF || NN.hbuf.length < 256) return false;
+    trainBC(Math.max(16, (CFG.lote | 0) >> 1), 1, CFG.taxa_humano);
+    return true;
+  }
   const EvadesNeural = {
-    SLOT, CAMPEA, decide, executed, features, forward, softmax, newNet, makeAdam, serialize, deserialize, trainBC, trainRL, NN, CFG, NIN, NA, FEAT,
+    SLOT, CAMPEA, PROF, offlineTrain, featuresMem, energyFromPixels, trainSoft, widen216, NIN_216, widen, NBASE, NH, decide, executed, features, forward, softmax, newNet, makeAdam, serialize, deserialize, trainBC, trainRL, NN, CFG, NIN, NA, FEAT,
     onDeath(n, now, extra) { return endLife('morte', now || performance.now(), extra); },
     onStall(now, extra) { return endLife('parada', now || performance.now(), extra); },
     observeHuman, setHuman, discardLife, cutBeforeDeath, pickSample, loadDemos, humanAccuracy, isTest, loadEscola, trainEscola,
@@ -585,6 +749,7 @@
       }
       const L = NN.life;
       if (CAMPEA) return 'CAMPEA jogando (sem treino) | upd ' + NN.updates;
+      if (PROF) return 'tela da professora | suas jogadas ' + NN.hbuf.length;
       return 'J' + (+SLOT + 1) + ' ' + CFG.fase + ' | areas nesta vida ' + L.crossed + ' | escola ' + NN.ebuf.length + ' | conc ' + (L.ticks ? Math.round(100 * L.agree / L.ticks) : 0) + '% | upd ' + NN.updates;
     },
     start() { loadFromServer().then(() => { setInterval(sync, 5000); }); },

@@ -1,1 +1,2 @@
 {"at": "2026-12-11T22:35:38", "tipo": "selecao", "de": "J3", "mudancas": {"r_perigo": [0.03, 0.041235], "r_parada": [1.0, 0.71627]}, "motivo": "nasceu da J3"}
+{"at": "2026-12-12T11:18:37", "tipo": "selecao", "de": "J9", "mudancas": {"taxa_aprendizado": [0.001, 0.002], "entropia": [0.01, 0.005]}, "motivo": "rodada 35: J8 fez 6.62 pontos, J9 fez 10.46"}

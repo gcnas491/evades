@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evades - Tela da Professora (v8.4)</title>
+<style>
+  :root{--bg:#0f1312;--surface:#1a2120;--fg:#f0f4f2;--line:#2b3734;--muted:#9fb1a9}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+  header{padding:8px 14px;background:var(--surface);border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  h1{margin:0;font-size:16px}
+  button{border:0;border-radius:6px;padding:7px 14px;cursor:pointer;font:inherit;font-weight:700;color:#fff}
+  #fim{background:#b3261e}
+  .pill{background:#121816;border:1px solid var(--line);border-radius:6px;padding:4px 9px}
+  .num{font-variant-numeric:tabular-nums;font-weight:700}
+  .muted{color:var(--muted)}
+  main{flex:1;min-height:0;position:relative;background:#000}
+  iframe{width:100%;height:100%;border:0;display:block}
+  #aviso{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:8px;pointer-events:none;font-size:14px}
+  #encerrada{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:#000d;font-size:16px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎓 Tela da Professora</h1>
+  <span class="pill">Redes: <b id="redes">paradas, aprendendo com você</b></span>
+  <span class="pill">Jogadas guardadas: <span class="num" id="dem">?</span> <span class="muted" id="novas"></span></span>
+  <span class="pill">Tempo ensinando: <span class="num" id="tempo">0:00</span></span>
+  <span class="muted">WASD ou setas · Home volta para a Área 1</span>
+  <button id="fim" type="button" style="margin-left:auto">Terminar ensino e voltar as redes</button>
+</header>
+<main>
+  <iframe id="jogo" src="/jogo/index.html?train=1&w=p" title="Você joga" allow="autoplay"></iframe>
+  <div id="aviso">Clique no jogo e jogue. Cada movimento seu vira aula para todas as redes.</div>
+  <div id="encerrada"><div>Ensino encerrado. As redes voltaram a jogar.</div><div class="muted">Pode fechar esta janela.</div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let INI=null, T0=Date.now(), ATIVA=true;
+async function liga(on){
+  try{return await (await fetch('/api/professora',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on})})).json();}catch(_){return null;}
+}
+async function estado(){
+  if(!ATIVA)return;
+  await liga(true);                              // sinal de vida: sem ele por 30 s as redes voltam sozinhas
+  try{
+    const j=await (await fetch('/api/professora')).json();
+    if(INI===null)INI=j.demos_total||0;
+    $('dem').textContent=(j.demos_total||0).toLocaleString('pt-BR');
+    const n=(j.demos_total||0)-INI; $('novas').textContent=n>0?'(+'+n.toLocaleString('pt-BR')+' agora)':'';
+  }catch(_){}
+  const s=Math.floor((Date.now()-T0)/1000); $('tempo').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+}
+function foco(){try{$('jogo').focus();$('jogo').contentWindow.focus();}catch(_){}}
+$('jogo').addEventListener('load',()=>setTimeout(foco,500));
+document.addEventListener('click',e=>{if(e.target.id!=='fim')foco();});
+setTimeout(()=>{$('aviso').style.display='none';},12000);
+async function terminar(){
+  if(!ATIVA)return; ATIVA=false;
+  try{$('jogo').contentWindow.EvadesAI&&$('jogo').contentWindow.EvadesAI.setTeach(false);}catch(_){}
+  await liga(false);
+  $('jogo').src='about:blank'; $('encerrada').style.display='flex'; $('redes').textContent='voltaram a jogar';
+}
+$('fim').onclick=terminar;
+window.addEventListener('pagehide',()=>{if(ATIVA){navigator.sendBeacon('/api/professora',new Blob([JSON.stringify({on:false})],{type:'application/json'}));}});
+liga(true).then(estado); setInterval(estado,3000);
+</script>
+</body>
+</html>

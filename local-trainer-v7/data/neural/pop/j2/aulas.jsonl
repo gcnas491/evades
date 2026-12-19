@@ -3,3 +3,13 @@
 {"at": "2026-12-11T16:34:34", "tipo": "selecao", "de": "J1", "mudancas": {"r_morte": 4.5, "r_parada": 1.5}, "motivo": "rodada 4: J2 fez 21.41 pontos, J1 fez 26.21"}
 {"at": "2026-12-11T16:48:08", "tipo": "selecao", "de": "J3", "mudancas": {"r_avanco": 0.16, "r_morte": 2.5}, "motivo": "rodada 5: J2 fez 20.98 pontos, J3 fez 33.46"}
 {"at": "2026-12-11T17:13:47", "tipo": "selecao", "de": "J1", "mudancas": {"taxa_aprendizado": 0.0005, "r_parada": 0.5}, "motivo": "rodada 6: J2 fez 14.76 pontos, J1 fez 40.05"}
+{"at": "2026-12-14T00:45:08", "tipo": "selecao", "de": "J4", "mudancas": {"temperatura": [1.0, 0.915962]}, "motivo": "rodada 39: J2 fez 29.51 pontos, J4 fez 39.09"}
+{"at": "2026-12-14T01:08:56", "tipo": "selecao", "de": "J3", "mudancas": {"taxa_aprendizado": [0.0005, 0.001], "entropia": [0.01, 0.005]}, "motivo": "rodada 41: J2 fez 31.12 pontos, J3 fez 46.42"}
+{"at": "2026-12-14T01:21:02", "tipo": "selecao", "de": "J1", "mudancas": {"taxa_aprendizado": [0.002, 0.003], "peso_imitacao": [0.2, 0.1]}, "motivo": "rodada 42: J2 fez 26.08 pontos, J1 fez 42.77"}
+{"at": "2026-12-14T01:33:38", "tipo": "selecao", "de": "J4", "mudancas": {"r_morte": [2.0, 2.399038]}, "motivo": "rodada 43: J2 fez 28.3 pontos, J4 fez 54.05"}
+{"at": "2026-12-14T01:46:18", "tipo": "selecao", "de": "J6", "mudancas": {"taxa_aprendizado": [0.0007, 0.0005], "peso_imitacao": [0.3, 0.15]}, "motivo": "rodada 44: J2 fez 33.02 pontos, J6 fez 41.6"}
+{"at": "2026-12-14T02:00:22", "tipo": "selecao", "de": "J3", "mudancas": {"taxa_aprendizado": [0.0005, 0.0007], "exploracao": [0.027361, 0.030224]}, "motivo": "rodada 45: J2 fez 40.11 pontos, J3 fez 48.52"}
+{"at": "2026-12-14T02:14:06", "tipo": "selecao", "de": "J1", "mudancas": {"taxa_aprendizado": [0.002, 0.003], "exploracao": [0.027361, 0.015]}, "motivo": "rodada 46: J2 fez 32.42 pontos, J1 fez 52.06"}
+{"at": "2026-12-14T02:38:11", "tipo": "selecao", "de": "J1", "mudancas": {"taxa_aprendizado": [0.0005, 0.0003], "entropia": [0.01, 0.005]}, "motivo": "rodada 48: J2 fez 28.57 pontos, J1 fez 52.12"}
+{"at": "2026-12-14T23:48:50", "tipo": "selecao", "de": "J1", "mudancas": {"entropia": [0.01, 0.013955]}, "motivo": "rodada 56: J2 fez 32.65 pontos, J1 fez 40.74"}
+{"at": "2026-12-15T01:14:22", "tipo": "selecao", "de": "J1", "mudancas": {"taxa_aprendizado": [0.0005, 0.0007]}, "motivo": "rodada 60: J2 fez 33.16 pontos, J1 fez 53.63"}

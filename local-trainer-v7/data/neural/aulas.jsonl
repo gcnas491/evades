@@ -273,3 +273,6 @@
 {"at": "2026-12-11T18:43:36", "tipo": "aula", "id": 133, "fase": "reforco", "pedido": "As jogadoras não estão evoluindo a velocidade e a regeneração", "analise": "As jogadoras estão sofrendo castigos significativos por morrer e não estão recebendo recompensas suficientes por avançar ou sobreviver. Além disso, a taxa de aprendizado é muito baixa, o que está impedindo o progresso. A entropia também é muito baixa, o que pode estar limitando a exploração.", "mudancas": {"taxa_aprendizado": [0.0005, 0.001], "gamma": [0.97, 0.99]}}
 {"at": "2026-12-11T19:59:02", "tipo": "resultado", "id": 133, "resultado": "piorou (23.8s -> 3.8s): aula desfeita"}
 {"at": "2026-12-11T20:04:55", "tipo": "selecao", "de": "J3", "mudancas": {"taxa_aprendizado": 0.0005, "r_morte": 2.5}, "motivo": "rodada 19: J1 fez 14.08 pontos, J3 fez 35.94"}
+{"at": "2026-12-13T23:42:23", "tipo": "selecao", "de": "J2", "mudancas": {"peso_imitacao": [0.3, 0.45]}, "motivo": "rodada 36: J1 fez 3.39 pontos, J2 fez 14.25"}
+{"at": "2026-12-14T00:57:24", "tipo": "selecao", "de": "J5", "mudancas": {"taxa_aprendizado": [0.001, 0.002], "peso_imitacao": [0.3, 0.2]}, "motivo": "rodada 40: J1 fez 30.97 pontos, J5 fez 45.72"}
+{"at": "2026-12-14T02:26:00", "tipo": "selecao", "de": "J3", "mudancas": {"peso_imitacao": [0.3, 0.218325]}, "motivo": "rodada 47: J1 fez 34.79 pontos, J3 fez 44.36"}

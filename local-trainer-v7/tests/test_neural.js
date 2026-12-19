@@ -15,13 +15,13 @@ const argmax = a => a.indexOf(Math.max(...a));
 // 1) entradas
 {
   const x = N.features(fakeState(2, 0), 0);
-  assert.strictEqual(x.length, N.NIN);
+  assert.strictEqual(x.length, N.NBASE);
   assert.ok(x[0] > 0 || x[15 * 5] > 0, 'inimigo a direita aparece nos setores da direita');
   assert.ok(x[1] > 0 || x[15 * 5 + 1] > 0, 'inimigo vindo tem aproximacao positiva');
   const vazio = N.features(fakeState(null), 0);
   for (let k = 0; k < 80; k++) assert.strictEqual(vazio[k], 0);
   assert.strictEqual(N.features(fakeState(null, 0, true), 0)[80], 1, 'parede a direita aparece');
-  console.log('entradas: ok (' + N.NIN + ' numeros)');
+  console.log('entradas: ok (' + N.NBASE + ' numeros de agora, rede com ' + N.NIN + ')');
 }
 // 2) imitacao: copia um professor simples
 {

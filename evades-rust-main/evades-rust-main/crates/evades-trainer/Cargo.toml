@@ -1,0 +1,13 @@
+[package]
+name = "evades-trainer"
+version = "0.9.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+publish = false
+description = "Laboratório Evades IA v9 — etapas 1 e 2: simulador sem tela e tela desenhada para a visão em pixels"
+
+[dependencies]
+evades-sim = { path = "../evades-sim" }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }

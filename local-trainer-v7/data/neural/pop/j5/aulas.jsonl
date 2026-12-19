@@ -1,1 +1,8 @@
 {"at": "2026-12-11T15:54:04", "tipo": "selecao", "de": "J1", "mudancas": {"temperatura": 0.762055, "r_avanco": 0.157332}, "motivo": "nasceu da J1"}
+{"at": "2026-12-14T00:34:51", "tipo": "selecao", "de": "J6", "mudancas": {"taxa_aprendizado": [0.0005, 0.001]}, "motivo": "rodada 38: J5 fez 3.27 pontos, J6 fez 22.75"}
+{"at": "2026-12-14T01:33:38", "tipo": "selecao", "de": "J1", "mudancas": {"r_perigo": [0.03, 0.039863], "exploracao": [0.027361, 0.021399]}, "motivo": "rodada 43: J5 fez 31.13 pontos, J1 fez 51.27"}
+{"at": "2026-12-14T02:14:06", "tipo": "selecao", "de": "J3", "mudancas": {"r_parada": [0.77, 0.752247]}, "motivo": "rodada 46: J5 fez 36.13 pontos, J3 fez 45.79"}
+{"at": "2026-12-14T03:14:15", "tipo": "selecao", "de": "J6", "mudancas": {"exploracao": [0.027361, 0.019758]}, "motivo": "rodada 51: J5 fez 31.26 pontos, J6 fez 43.71"}
+{"at": "2026-12-14T03:32:28", "tipo": "selecao", "de": "J3", "mudancas": {"r_parada": [0.77, 1.059071], "exploracao": [0.030574, 0.03773]}, "motivo": "rodada 52: J5 fez 34.2 pontos, J3 fez 42.63"}
+{"at": "2026-12-14T05:05:08", "tipo": "selecao", "de": "J1", "mudancas": {"r_parada": [0.77, 0.982218], "taxa_aprendizado": [0.0005, 0.00025]}, "motivo": "rodada 54: J5 fez 41.05 pontos, J1 fez 56.75"}
+{"at": "2026-12-15T00:48:00", "tipo": "selecao", "de": "J4", "mudancas": {"exploracao": [0.027361, 0.024573]}, "motivo": "rodada 58: J5 fez 33.83 pontos, J4 fez 41.82"}

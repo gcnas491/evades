@@ -476,3 +476,99 @@
 {"at": "2026-12-11T22:40:53", "msg": "clipe da morte 03370 nao salvo: [WinError 2] O sistema não pode encontrar o arquivo especificado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03068'"}
 {"at": "2026-12-11T22:42:47", "msg": "clipe da morte 03381 nao salvo: [WinError 2] O sistema não pode encontrar o arquivo especificado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03079'"}
 {"at": "2026-12-11T22:42:47", "msg": "clipe da morte 03381 nao salvo: [WinError 2] O sistema não pode encontrar o arquivo especificado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03079'"}
+{"at": "2026-12-11T23:49:18", "msg": "Laboratorio v8.1 ativo: http://127.0.0.1:8766/lab  (10 Jogadoras: J1=127.0.0.1, J2=127.0.0.2, J3=127.0.0.3, J4=127.0.0.4, J5=127.0.0.5, J6=127.0.0.6, J7=127.0.0.7, J8=127.0.0.8, J9=127.0.0.9, J10=127.0.0.10) | J1: fase reforco, pesos v169"}
+{"at": "2026-12-11T23:49:18", "msg": "                   painel http://127.0.0.1:8766/painel   | cerebro v42 | visao v8 | modelo qwen2.5-coder:7b | olheiro desligado | selecao a cada 20 vidas"}
+{"at": "2026-12-12T11:16:10", "msg": "Laboratorio v8.1 ativo: http://127.0.0.1:8766/lab  (10 Jogadoras: J1=127.0.0.1, J2=127.0.0.2, J3=127.0.0.3, J4=127.0.0.4, J5=127.0.0.5, J6=127.0.0.6, J7=127.0.0.7, J8=127.0.0.8, J9=127.0.0.9, J10=127.0.0.10) | J1: fase reforco, pesos v169"}
+{"at": "2026-12-12T11:16:10", "msg": "                   painel http://127.0.0.1:8766/painel   | cerebro v42 | visao v8 | modelo qwen2.5-coder:7b | olheiro desligado | selecao a cada 20 vidas"}
+{"at": "2026-12-12T11:18:37", "msg": "populacao: rodada 35: campea J9 (10.46 pontos, 0.3 areas por vida); J8 copiou a J9 com taxa_aprendizado=0.002, entropia=0.005 (examinadora); J6 copiou a J2 com r_parada=0.669859 (sorteio)"}
+{"at": "2026-12-13T23:26:22", "msg": "Laboratorio v8.1 ativo: http://127.0.0.1:8766/lab  (10 Jogadoras: J1=127.0.0.1, J2=127.0.0.2, J3=127.0.0.3, J4=127.0.0.4, J5=127.0.0.5, J6=127.0.0.6, J7=127.0.0.7, J8=127.0.0.8, J9=127.0.0.9, J10=127.0.0.10) | J1: fase reforco, pesos v174"}
+{"at": "2026-12-13T23:26:22", "msg": "                   painel http://127.0.0.1:8766/painel   | cerebro v42 | visao v8 | modelo qwen2.5-coder:7b | olheiro desligado | selecao a cada 20 vidas"}
+{"at": "2026-12-13T23:28:11", "msg": "clipe da morte 03514 nao salvo: [WinError 2] O sistema não pode encontrar o arquivo especificado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03212'"}
+{"at": "2026-12-13T23:29:02", "msg": "clipe da morte 03515 nao salvo: [WinError 2] O sistema não pode encontrar o arquivo especificado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03213'"}
+{"at": "2026-12-13T23:29:06", "msg": "clipe da morte 03515 nao salvo: [WinError 2] O sistema não pode encontrar o arquivo especificado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03213'"}
+{"at": "2026-12-13T23:29:13", "msg": "clipe da morte 03516 nao salvo: [WinError 2] O sistema não pode encontrar o arquivo especificado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03214'"}
+{"at": "2026-12-13T23:29:24", "msg": "clipe da morte 03517 nao salvo: [WinError 2] O sistema não pode encontrar o arquivo especificado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03215'"}
+{"at": "2026-12-13T23:29:39", "msg": "clipe da morte 03517 nao salvo: [WinError 2] O sistema não pode encontrar o arquivo especificado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03216'"}
+{"at": "2026-12-13T23:30:02", "msg": "clipe da morte 03521 nao salvo: [WinError 5] Acesso negado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03219\\\\03.jpg'"}
+{"at": "2026-12-13T23:37:19", "msg": "clipe da morte 03530 nao salvo: [WinError 2] O sistema não pode encontrar o arquivo especificado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03227'"}
+{"at": "2026-12-13T23:42:23", "msg": "populacao: rodada 36: campea J2 (14.25 pontos, 0.15 areas por vida); J1 copiou a J2 com peso_imitacao=0.45 (examinadora); J9 copiou a J7 com peso_imitacao=0.320498 (sorteio)"}
+{"at": "2026-12-13T23:42:23", "msg": "clipe da morte 03535 nao salvo: [WinError 5] Acesso negado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03231\\\\clip.json'"}
+{"at": "2026-12-13T23:43:14", "msg": "clipe da morte 03541 nao salvo: [WinError 2] O sistema não pode encontrar o arquivo especificado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03237'"}
+{"at": "2026-12-13T23:43:14", "msg": "clipe da morte 03541 nao salvo: [WinError 2] O sistema não pode encontrar o arquivo especificado: 'C:\\\\Users\\\\gabri\\\\Documents\\\\GitHub\\\\evades\\\\local-trainer-v7\\\\data\\\\clips\\\\03237'"}
+{"at": "2026-12-13T23:48:04", "msg": "Laboratorio v8.2 ativo: http://127.0.0.1:8766/lab  (6 Jogadoras: J1=127.0.0.1, J2=127.0.0.2, J3=127.0.0.3, J4=127.0.0.4, J5=127.0.0.5, J6=127.0.0.6) | J1: fase reforco, pesos v182"}
+{"at": "2026-12-13T23:48:04", "msg": "                   painel http://127.0.0.1:8766/painel   | cerebro v42 | visao v8 | modelo qwen2.5-coder:7b | olheiro desligado | selecao a cada 10 provas da Area 1 (ou 20 min) | revanches 2"}
+{"at": "2026-12-14T00:11:27", "msg": "populacao: a Examinadora sugeriu um teste que ja falhou (peso_imitacao+); vai sorteado"}
+{"at": "2026-12-14T00:11:27", "msg": "populacao: rodada 37: campea J2 (37.43 pontos, 1.0 areas por vida); J3 copiou a J2 com gamma=0.995, entropia=0.007238 (sorteio); J6 copiou a J4 com r_parada=0.77, exploracao=0.027361 (sorteio)"}
+{"at": "2026-12-14T00:31:52", "msg": "Laboratorio v8.2 ativo: http://127.0.0.1:8766/lab  (6 Jogadoras: J1=127.0.0.1, J2=127.0.0.2, J3=127.0.0.3, J4=127.0.0.4, J5=127.0.0.5, J6=127.0.0.6) | J1: fase reforco, pesos v192"}
+{"at": "2026-12-14T00:31:52", "msg": "                   painel http://127.0.0.1:8766/painel   | cerebro v42 | visao v8 | modelo qwen2.5-coder:7b | olheiro desligado | selecao a cada 10 provas da Area 1 (ou 20 min) | revanches 2"}
+{"at": "2026-12-14T00:34:52", "msg": "populacao: rodada 38: campea J6 (22.75 pontos, 1.0 areas por vida); J5 copiou a J6 com taxa_aprendizado=0.001 (sorteio)"}
+{"at": "2026-12-14T00:38:50", "msg": "populacao: RECORDE J5 atravessou 5 areas seguidas sem morrer"}
+{"at": "2026-12-14T00:45:08", "msg": "populacao: rodada 39: campea J5 (48.5 pontos, 2.3 areas por vida); J3 copiou a J5 com taxa_aprendizado=0.0005, entropia=0.005 (examinadora); J2 copiou a J4 com temperatura=0.915962 (sorteio)"}
+{"at": "2026-12-14T00:57:24", "msg": "populacao: rodada 40: campea J5 (45.72 pontos, 2.1 areas por vida); J1 copiou a J5 com taxa_aprendizado=0.002, peso_imitacao=0.2 (examinadora); J3 copiou a J6 com r_avanco=0.134903 (sorteio)"}
+{"at": "2026-12-14T01:06:01", "msg": "populacao: RECORDE J3 atravessou 6 areas seguidas sem morrer"}
+{"at": "2026-12-14T01:08:56", "msg": "populacao: rodada 41: campea J3 (46.42 pontos, 2.1 areas por vida); J2 copiou a J3 com taxa_aprendizado=0.001, entropia=0.005 (examinadora); J4 copiou a J5 com temperatura=1.020581 (sorteio)"}
+{"at": "2026-12-14T01:21:02", "msg": "populacao: rodada 42: campea J1 (42.77 pontos, 1.7 areas por vida); J2 copiou a J1 com taxa_aprendizado=0.003, peso_imitacao=0.1 (examinadora); J6 copiou a J5 com taxa_aprendizado=0.0007, r_avanco=0.16936 (sorteio)"}
+{"at": "2026-12-14T01:33:37", "msg": "populacao: a Examinadora sugeriu um teste que ja falhou (entropia-,taxa_aprendizado+); vai sorteado"}
+{"at": "2026-12-14T01:33:39", "msg": "populacao: rodada 43: campea J4 (54.05 pontos, 2.5 areas por vida); J2 copiou a J4 com r_morte=2.399038 (sorteio); J5 copiou a J1 com r_perigo=0.039863, exploracao=0.021399 (sorteio)"}
+{"at": "2026-12-14T01:46:18", "msg": "populacao: rodada 44: campea J6 (41.6 pontos, 1.67 areas por vida); J2 copiou a J6 com taxa_aprendizado=0.0005, peso_imitacao=0.15 (examinadora)"}
+{"at": "2026-12-14T02:00:22", "msg": "populacao: a Examinadora sugeriu um teste que ja falhou (entropia-,taxa_aprendizado+); vai sorteado"}
+{"at": "2026-12-14T02:00:22", "msg": "populacao: rodada 45: campea J5 (48.8 pontos, 2.25 areas por vida); J6 copiou a J5 com r_parada=0.631125 (sorteio); J2 copiou a J3 com taxa_aprendizado=0.0007, exploracao=0.030224 (sorteio)"}
+{"at": "2026-12-14T02:14:06", "msg": "populacao: rodada 46: campea J1 (52.06 pontos, 2.1 areas por vida); J2 copiou a J1 com taxa_aprendizado=0.003, exploracao=0.015 (examinadora); J5 copiou a J3 com r_parada=0.752247 (sorteio)"}
+{"at": "2026-12-14T02:26:00", "msg": "populacao: rodada 47: campea J5 (48.72 pontos, 2.2 areas por vida); J4 copiou a J5 com exploracao=0.03 (examinadora); J1 copiou a J3 com peso_imitacao=0.218325 (sorteio)"}
+{"at": "2026-12-14T02:38:11", "msg": "populacao: rodada 48: campea J1 (52.12 pontos, 2.2 areas por vida); J2 copiou a J1 com taxa_aprendizado=0.0003, entropia=0.005 (examinadora); J6 copiou a J5 com r_avanco=0.126259 (sorteio)"}
+{"at": "2026-12-14T02:45:30", "msg": "populacao: RECORDE J5 atravessou 7 areas seguidas sem morrer"}
+{"at": "2026-12-14T02:50:25", "msg": "populacao: rodada 49: campea J2 (48.14 pontos, 2.45 areas por vida); J3 copiou a J2 com taxa_aprendizado=0.00015, entropia=0.0025 (examinadora)"}
+{"at": "2026-12-14T03:01:51", "msg": "populacao: a Examinadora sugeriu um teste que ja falhou (entropia-,taxa_aprendizado-); vai sorteado"}
+{"at": "2026-12-14T03:01:51", "msg": "populacao: rodada 50: campea J2 (46.23 pontos, 2.1 areas por vida); J4 copiou a J2 com peso_imitacao=0.176744 (sorteio); J3 copiou a J5 com r_parada=0.763688, entropia=0.007336 (sorteio)"}
+{"at": "2026-12-14T03:14:15", "msg": "populacao: a Examinadora sugeriu um teste que ja falhou (entropia-,taxa_aprendizado-); vai sorteado"}
+{"at": "2026-12-14T03:14:15", "msg": "populacao: rodada 51: campea J2 (45.66 pontos, 2.6 areas por vida); J3 copiou a J2 com exploracao=0.030574, gamma=0.995 (sorteio); J5 copiou a J6 com exploracao=0.019758 (sorteio)"}
+{"at": "2026-12-14T03:32:28", "msg": "populacao: a Examinadora sugeriu um teste que ja falhou (entropia-,taxa_aprendizado-); vai sorteado"}
+{"at": "2026-12-14T03:32:28", "msg": "populacao: rodada 52: campea J3 (42.63 pontos, 1.77 areas por vida); J5 copiou a J3 com r_parada=1.059071, exploracao=0.03773 (sorteio); J6 copiou a J1 com exploracao=0.03601, seguranca=0.269767 (sorteio)"}
+{"at": "2026-12-14T04:42:41", "msg": "populacao: rodada 53: campea J4 (1019.01 pontos, 2.25 areas por vida); J3 copiou a J4 com taxa_aprendizado=0.00015, gamma=0.995 (examinadora)"}
+{"at": "2026-12-14T05:05:08", "msg": "populacao: a Examinadora sugeriu um teste que ja falhou (entropia-,taxa_aprendizado-); vai sorteado"}
+{"at": "2026-12-14T05:05:08", "msg": "populacao: rodada 54: campea J4 (133.88 pontos, 1.0 areas por vida); J3 copiou a J4 com peso_imitacao=0.180141, r_parada=0.939321 (sorteio); J5 copiou a J1 com r_parada=0.982218, taxa_aprendizado=0.00025 (sorteio)"}
+{"at": "2026-12-14T13:47:10", "msg": "populacao: rodada 55: campea J2 (467.94 pontos, 1.0 areas por vida); J6 copiou a J2 com taxa_aprendizado=0.00015, entropia=0.01 (examinadora)"}
+{"at": "2026-12-14T14:16:10", "msg": "populacao: agora sao 7 Jogadoras"}
+{"at": "2026-12-14T14:16:23", "msg": "populacao: agora sao 6 Jogadoras"}
+{"at": "2026-12-14T15:08:08", "msg": "populacao: agora sao 5 Jogadoras"}
+{"at": "2026-12-14T23:44:24", "msg": "AVISO: Ollama DESLIGADO (http://127.0.0.1:11434). A Examinadora nao vai consertar nada. Abra o Ollama ou rode 'ollama serve' em outra janela."}
+{"at": "2026-12-14T23:46:45", "msg": "Laboratorio v8.2 ativo: http://127.0.0.1:8766/lab  (5 Jogadoras: J1=127.0.0.1, J2=127.0.0.2, J3=127.0.0.3, J4=127.0.0.4, J5=127.0.0.5) | J1: fase reforco, pesos v514"}
+{"at": "2026-12-14T23:46:45", "msg": "                   painel http://127.0.0.1:8766/painel   | cerebro v42 | visao v8 | modelo qwen2.5-coder:7b | olheiro desligado | selecao a cada 10 provas da Area 1 (ou 20 min) | revanches 2"}
+{"at": "2026-12-14T23:48:50", "msg": "populacao: rodada 56: campea J1 (40.74 pontos, 0.2 areas por vida); J2 copiou a J1 com entropia=0.013955 (sorteio)"}
+{"at": "2026-12-14T23:50:02", "msg": "populacao: agora sao 6 Jogadoras"}
+{"at": "2026-12-15T00:26:22", "msg": "populacao v8.4: recorde da campea vinha de rodadas com o jogo parado; zerado (a proxima rodada escolhe de novo)"}
+{"at": "2026-12-15T00:27:08", "msg": "Laboratorio v8.4 ativo: http://127.0.0.1:8766/lab  (6 Jogadoras: J1=127.0.0.1, J2=127.0.0.2, J3=127.0.0.3, J4=127.0.0.4, J5=127.0.0.5, J6=127.0.0.6) | J1: fase reforco, pesos v519 | rede 216-128-128 (memoria curta) | tela da professora: /professora"}
+{"at": "2026-12-15T00:27:08", "msg": "                   painel http://127.0.0.1:8766/painel   | cerebro v42 | visao v8 | modelo qwen2.5-coder:7b | olheiro desligado | selecao a cada 10 provas da Area 1 (ou 20 min) | revanches 2"}
+{"at": "2026-12-15T00:27:13", "msg": "populacao: agora sao 5 Jogadoras"}
+{"at": "2026-12-15T00:27:18", "msg": "populacao: agora sao 4 Jogadoras"}
+{"at": "2026-12-15T00:27:33", "msg": "populacao: agora sao 5 Jogadoras"}
+{"at": "2026-12-15T00:27:36", "msg": "professora: VOCE vai jogar; todas as redes PARARAM e vao aprender com as suas jogadas"}
+{"at": "2026-12-15T00:33:05", "msg": "ensino 6: 11009 jogadas suas, prova None -> 0.892"}
+{"at": "2026-12-15T00:33:05", "msg": "professora: fim do ensino; as redes voltaram a jogar (vida nova da Area 1)"}
+{"at": "2026-12-15T00:33:33", "msg": "populacao: agora sao 6 Jogadoras"}
+{"at": "2026-12-15T00:33:34", "msg": "populacao: agora sao 7 Jogadoras"}
+{"at": "2026-12-15T00:33:34", "msg": "populacao: agora sao 8 Jogadoras"}
+{"at": "2026-12-15T00:33:36", "msg": "populacao: agora sao 9 Jogadoras"}
+{"at": "2026-12-15T00:33:41", "msg": "populacao: agora sao 10 Jogadoras"}
+{"at": "2026-12-15T00:33:57", "msg": "populacao: agora sao 10 Jogadoras"}
+{"at": "2026-12-15T00:34:26", "msg": "populacao: agora sao 9 Jogadoras"}
+{"at": "2026-12-15T00:34:30", "msg": "populacao: agora sao 9 Jogadoras"}
+{"at": "2026-12-15T00:34:34", "msg": "populacao: agora sao 8 Jogadoras"}
+{"at": "2026-12-15T00:34:36", "msg": "populacao: agora sao 7 Jogadoras"}
+{"at": "2026-12-15T00:34:38", "msg": "populacao: agora sao 6 Jogadoras"}
+{"at": "2026-12-15T00:34:39", "msg": "populacao: agora sao 5 Jogadoras"}
+{"at": "2026-12-15T00:36:05", "msg": "populacao: Examinadora nao respondeu (timed out); a mudanca vai ser sorteada"}
+{"at": "2026-12-15T00:36:06", "msg": "populacao: rodada 57: campea J2 (36.09 pontos, 1.25 areas por vida); J3 copiou a J2 com gamma=0.9 (sorteio)"}
+{"at": "2026-12-15T00:48:00", "msg": "populacao: Examinadora nao respondeu (timed out); a mudanca vai ser sorteada"}
+{"at": "2026-12-15T00:48:00", "msg": "populacao: rodada 58: campea J4 (41.82 pontos, 2.0 areas por vida); J5 copiou a J4 com exploracao=0.024573 (sorteio)"}
+{"at": "2026-12-15T01:02:33", "msg": "populacao: Examinadora nao respondeu (timed out); a mudanca vai ser sorteada"}
+{"at": "2026-12-15T01:02:33", "msg": "populacao: rodada 59: campea J1 (53.9 pontos, 2.2 areas por vida); J4 copiou a J1 com temperatura=1.300782 (sorteio)"}
+{"at": "2026-12-15T01:14:21", "msg": "populacao: Examinadora nao respondeu (timed out); a mudanca vai ser sorteada"}
+{"at": "2026-12-15T01:14:22", "msg": "populacao: rodada 60: campea J1 (53.63 pontos, 2.18 areas por vida); J2 copiou a J1 com taxa_aprendizado=0.0007 (sorteio)"}
+{"at": "2026-12-15T01:23:39", "msg": "Laboratorio v8.4 ativo: http://127.0.0.1:8766/lab  (5 Jogadoras: J1=127.0.0.1, J2=127.0.0.2, J3=127.0.0.3, J4=127.0.0.4, J5=127.0.0.5) | J1: fase reforco, pesos v543 | rede 216-128-128 (memoria curta) | tela da professora: /professora"}
+{"at": "2026-12-15T01:23:39", "msg": "                   painel http://127.0.0.1:8766/painel   | cerebro v42 | visao v8 | modelo qwen2.5-coder:7b | olheiro desligado | selecao a cada 10 provas da Area 1 (ou 20 min) | revanches 2"}
+{"at": "2026-12-15T01:29:48", "msg": "populacao: rodada 61: campea J2 (46.33 pontos, 2.46 areas por vida); ninguem copiado (diferenca pequena)"}
+{"at": "2026-12-15T01:56:16", "msg": "populacao: Examinadora nao respondeu (timed out); a mudanca vai ser sorteada"}
+{"at": "2026-12-15T01:56:16", "msg": "populacao: rodada 62: campea J2 (48.84 pontos, 2.5 areas por vida); J3 copiou a J2 com exploracao=0.020872, entropia=0.011194 (sorteio)"}
+{"at": "2026-12-15T17:32:11", "msg": "Laboratorio v8.4 ativo: http://127.0.0.1:8766/lab  (5 Jogadoras: J1=127.0.0.1, J2=127.0.0.2, J3=127.0.0.3, J4=127.0.0.4, J5=127.0.0.5) | J1: fase reforco, pesos v672 | rede 216-128-128 (memoria curta) | tela da professora: /professora"}
+{"at": "2026-12-15T17:32:11", "msg": "                   painel http://127.0.0.1:8766/painel   | cerebro v42 | visao v8 | modelo qwen2.5-coder:7b | olheiro desligado | selecao a cada 10 provas da Area 1 (ou 20 min) | revanches 2"}

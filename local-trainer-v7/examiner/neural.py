@@ -106,6 +106,18 @@ def limitar_passo(k, atual, novo):
     v = min(hi, max(lo, v))
     return int(round(v)) if k in INTS else round(v, 6)
 
+def vida_suspeita(alive_s, cruzou=None, pausa_ms=None):
+    """v8.4: vida que nao pode ser de verdade: o jogo ficou parado mais de 3 s no meio dela, ou ela
+    durou muito mais do que da para durar sem atravessar areas (uma area leva ~15-30 s)."""
+    try:
+        if pausa_ms is not None and float(pausa_ms) > 3000:
+            return True
+        cz = int(cruzou or 0)
+        return float(alive_s) > 120 + 60 * cz
+    except (TypeError, ValueError):
+        return False
+
+
 def _median(xs):
     return statistics.median(xs) if xs else 0.0
 
@@ -405,6 +417,8 @@ class Neural:
                 ver = "ensinando agora"
             elif not s.get("rede_antes_n") or s.get("rede_antes_n", 0) < 5 or not r0:
                 ver = "sem base: a rede ainda nao jogava sozinha antes"
+            elif (s.get("dur_s") or 0) < int(self.c("neural_impacto_min_s", 60)):
+                ver = "curto demais para medir (ensine pelo menos 1 minuto)"
             elif len(dep) < alvo:
                 ver = f"medindo ({len(dep)}/{alvo} vidas dela)"
             else:
@@ -428,9 +442,15 @@ class Neural:
             return None
         if nd.get("humano"):                         # v7.2: foi VOCE jogando: fica separado
             return self.record_human_life(nd, kind, alive_ms)
+        # v8.4: tempo de jogo de verdade (o navegador soma so o tempo com o jogo rodando).
+        # Vida com buraco grande (PC dormindo, aba parada) fica marcada e nao conta no placar.
+        alive_ms = int(alive_ms or 0)
+        if isinstance(nd.get("ativoMs"), (int, float)) and nd["ativoMs"] >= 0:
+            alive_ms = min(alive_ms, int(nd["ativoMs"])) if alive_ms > 0 else int(nd["ativoMs"])
+        pausa = vida_suspeita(alive_ms / 1000, nd.get("cruzou"), nd.get("pausaMs"))
         with self.lock:
             life = {"at": now_iso(), "kind": kind, "fase": nd.get("fase") or self.tcfg["fase"],
-                    "alive_s": round(max(0, int(alive_ms or 0) - int(still_ms or 0)) / 1000, 2),
+                    "alive_s": round(max(0, alive_ms - int(still_ms or 0)) / 1000, 2), "pausa": pausa,
                     "agree": nd.get("agree"), "netActs": nd.get("netActs"), "ticks": nd.get("ticks"),
                     "overrides": nd.get("overrides"), "reward": nd.get("reward"), "progress": nd.get("progress"),
                     "area": nd.get("area"), "area0": nd.get("area0"), "cruzou": _int_or_none(nd.get("cruzou")),
@@ -460,9 +480,9 @@ class Neural:
         return _median([l["alive_s"] for l in self._phase_lives("imitacao") if l["kind"] == "morte"][-20:])
 
     def _update_best(self, life):
-        if life["fase"] == "imitacao":
+        if life["fase"] == "imitacao" or life.get("pausa"):
             return
-        recent = [l["alive_s"] for l in self.lives[-10:] if l["fase"] != "imitacao" and l.get("version") == self.st["version"]]
+        recent = [l["alive_s"] for l in self.lives[-10:] if l["fase"] != "imitacao" and not l.get("pausa") and l.get("version") == self.st["version"]]
         if len(recent) < 5:
             return
         m = _median(recent)

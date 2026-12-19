@@ -15,6 +15,18 @@ v8.1 (o placar mede HABILIDADE, nao onde ela esta no mapa):
   - a ESCOLA: os trechos das vidas que atravessaram pelo menos 1 area (de qualquer Jogadora) ficam
     guardados e todas revisam esses trechos (aprendem com o sucesso das outras sem ver o jogo delas).
 J1 usa a pasta de sempre (data/neural): tudo que a rede ja aprendeu continua nela.
+
+v8.2 (didatica nova: PROVA da Area 1 + REVANCHE no lugar da morte):
+  - cada vida que comeca na Area 1 e uma PROVA (o mesmo teste para todas: e o objetivo de passar o
+    Central Core inteiro sem morrer). So as provas contam no placar e no recorde.
+  - depois de morrer, a Jogadora ganha `cur_revanches` vidas de TREINO no lugar onde morreu (treina
+    exatamente o trecho que a matou) e depois volta para a Area 1 para uma prova nova.
+    Antes ela renascia para sempre na area onde morreu e ficava presa morrendo em 2 s (100+ vidas).
+  - a rodada fecha quando todas tiverem `pop_rodada_vidas` provas OU depois de `pop_rodada_max_min`
+    minutos (ai so entram na selecao as que tem pelo menos `pop_rodada_min_vidas` provas). Antes uma
+    Jogadora lenta (ou com a aba congelada) segurava a selecao por mais de um dia.
+  - numero de Jogadoras muda com o laboratorio aberto (botoes - e + no /lab): quem sai guarda os
+    pesos no disco e volta igual quando o numero aumenta de novo.
 """
 import json, random, statistics, threading, time
 from collections import deque
@@ -34,6 +46,9 @@ CORES = ["#ff5c7a", "#4ea1ff", "#5fd38d", "#ffb84e", "#c18bff", "#4ee6e6", "#f2e
 # o premio por area e a Escola ficam iguais para todas)
 MUTAVEIS = ("taxa_aprendizado", "entropia", "exploracao", "temperatura", "gamma", "peso_imitacao",
             "r_avanco", "r_perigo", "r_morte", "r_parada", "seguranca")
+# v8.3: premios e castigos ficam TRAVADOS por algumas rodadas (para saber se a melhora vem da rede ou da sorte)
+PREMIOS = ("r_avanco", "r_perigo", "r_morte", "r_parada")
+MAX_REPETICOES = 3   # v8.3: um teste (mesmos ajustes, mesma direcao) feito 3 vezes nao e feito de novo
 
 def _median(xs):
     return statistics.median(xs) if xs else 0.0
@@ -46,6 +61,22 @@ def _read(path, default):
 
 def _write(path, obj):
     nm._write(Path(path), obj)
+
+def _eh_prova(l):
+    """v8.2: a vida comecou na Area 1 (area0 = 0). Vidas antigas sem area0 contam como prova."""
+    a0 = l.get("area0")
+    if l.get("prova") is not None:
+        return bool(l.get("prova"))
+    try:
+        return a0 is None or int(a0) == 0
+    except (TypeError, ValueError):
+        return True
+
+def _segundos_desde(iso):
+    try:
+        return time.time() - time.mktime(time.strptime(str(iso), "%Y-%m-%dT%H:%M:%S"))
+    except Exception:
+        return 0.0
 
 def hosts_padrao(n):
     return [f"127.0.0.{i + 1}" for i in range(n)]
@@ -60,11 +91,12 @@ def assinatura(base, mud):
             out.append(k)
     return ",".join(out)
 
-def mutar(cfg, rng=random, n=None):
+def mutar(cfg, rng=random, n=None, chaves=MUTAVEIS):
     """sorteia 1-2 mudancas pequenas (dentro dos limites da rede)"""
-    n = n or rng.choice((1, 2))
+    chaves = list(chaves) or list(MUTAVEIS)
+    n = min(len(chaves), n or rng.choice((1, 2)))
     out = {}
-    for k in rng.sample(MUTAVEIS, n):
+    for k in rng.sample(chaves, n):
         atual = float(cfg.get(k, nm.DEFAULT_CFG[k]))
         lo, hi = nm.LIMITS[k]
         if k == "taxa_aprendizado":
@@ -90,14 +122,13 @@ class Populacao:
         st = _read(POP_F, {})
         self.st = {"rodada": 0, "inicio": now_iso(), "desde": {}, "campea": None, "geracao": {}, "ultima": None,
                    "testes": [], "pendentes": [], "recorde": None, "escola_seq": 0, "escola_por": {}, **st}
-        self.slots, novas = [], []
-        for i in range(self.n):
-            base = None if i == 0 else PDIR / f"j{i + 1}"
-            if i > 0 and not (Path(base) / "estado.json").exists():
-                novas.append(i)
-            self.slots.append(nm.Neural(cfg, ask, base=base, nome=f"J{i + 1}", auto_aulas=False))
-        for i in novas:
-            self._semear(i, novas)
+        if not self.st.get("v83"):
+            # v8.3: trava os premios a partir de agora por pop_trava_premios_rodadas rodadas
+            self.st["v83"] = True
+            self.st["trava_premios_ate"] = int(self.st.get("rodada", 0)) + int(cfg.get("pop_trava_premios_rodadas", 10))
+        self.slots = []
+        self._criar_slots(self.n)
+        self._v84_limpar()
         # v8.1: a Escola (trechos das vidas que passaram de area)
         self.escola_lock = threading.Lock()
         self.escola_max = int(cfg.get("pop_escola_max", 30000))
@@ -108,6 +139,62 @@ class Populacao:
         if self.escola:
             self.st["escola_seq"] = max(int(self.st.get("escola_seq", 0)), int(self.escola[-1].get("seq", 0)))
         self._save()
+
+    def _v84_limpar(self):
+        """v8.4: vidas de horas (PC dormindo / aba parada) ficam marcadas e saem do placar; o recorde de
+        pontos da campea que veio dessas rodadas volta para um valor de verdade."""
+        for sl in self.slots:
+            for l in sl.lives:
+                if "pausa" not in l:
+                    l["pausa"] = nm.vida_suspeita(l.get("alive_s", 0), l.get("cruzou"))
+        if not self.st.get("v84"):
+            self.st["v84"] = True
+            c = self.st.get("campea") or {}
+            lim = float(self.cfg.get("pop_pontos_suspeitos", 300))
+            if c and float(c.get("recorde", 0) or 0) > lim:
+                c["recorde"] = float(c.get("pontos", 0) or 0) if float(c.get("pontos", 0) or 0) <= lim else 0.0
+                c["suspeita"] = float(c.get("pontos", 0) or 0) > lim or float(c.get("mediana_s", 0) or 0) > 120
+                log("populacao v8.4: recorde da campea vinha de rodadas com o jogo parado; zerado (a proxima rodada escolhe de novo)")
+
+    def _criar_slots(self, n):
+        novas = []
+        for i in range(len(self.slots), n):
+            base = None if i == 0 else PDIR / f"j{i + 1}"
+            if i > 0 and not (Path(base) / "estado.json").exists():
+                novas.append(i)
+            self.slots.append(nm.Neural(self.cfg, self.ask, base=base, nome=f"J{i + 1}", auto_aulas=False))
+        self.n = len(self.slots)
+        for i in novas:
+            self._semear(i, novas)
+
+    def resize(self, n):
+        """v8.2: muda o numero de Jogadoras com o laboratorio aberto (os pesos de quem sai ficam no disco)."""
+        n = max(1, min(MAX_JOGADORAS, int(n)))
+        with self.lock:
+            if n > len(self.slots):
+                self._criar_slots(n)
+            elif n < len(self.slots):
+                for s in self.slots[n:]:
+                    try:
+                        with s.lock:
+                            s._save_state()
+                    except Exception:
+                        pass
+                self.slots = self.slots[:n]
+                self.n = n
+                for k in list(self.st.get("desde", {})):
+                    if int(k) >= n:
+                        self.st["desde"].pop(k, None)
+            self.cfg["jogadoras"] = n
+            self._save()
+        log(f"populacao: agora sao {n} Jogadoras")
+        return n
+
+    def ativa(self, w):
+        try:
+            return 0 <= int(w) < self.n
+        except (TypeError, ValueError):
+            return False
 
     # ---------- persistencia ----------
     def _save(self):
@@ -154,16 +241,19 @@ class Populacao:
 
     # ---------- vidas e rodadas ----------
     def record_life(self, w, nd, kind, alive_ms, still_ms=0):
+        if not self.ativa(w):                    # v8.2: Jogadora que saiu (numero diminuiu): ignora
+            return None
         s = self.slot(w)
         life = s.record_life(nd, kind, alive_ms, still_ms)
         if life and isinstance(nd, dict) and not nd.get("humano"):
+            life["prova"] = _eh_prova(life)
             with self.lock:
                 d = self.st["desde"]
                 k = str(self.slots.index(s))
                 d[k] = int(d.get(k, 0)) + 1
                 cz = life.get("cruzou")
                 rec = self.st.get("recorde") or {}
-                if cz and cz > int(rec.get("areas", 0) or 0):
+                if life["prova"] and not life.get("pausa") and cz and cz > int(rec.get("areas", 0) or 0):
                     self.st["recorde"] = {"areas": cz, "jogadora": s.nome, "at": now_iso(), "alive_s": life.get("alive_s"),
                                           "de_area": (int(life["area0"]) + 1) if life.get("area0") is not None else None}
                     log(f"populacao: RECORDE {s.nome} atravessou {cz} areas seguidas sem morrer")
@@ -174,7 +264,7 @@ class Populacao:
     def _vidas_rodada(self, i):
         s = self.slots[i]
         k = int(self.st["desde"].get(str(i), 0))     # vidas desta Jogadora desde o comeco da rodada
-        return [l for l in (s.lives[-k:] if k else []) if l.get("fase") != "imitacao"]
+        return [l for l in (s.lives[-k:] if k else []) if l.get("fase") != "imitacao" and _eh_prova(l) and not l.get("pausa")]   # v8.4
 
     def placar(self, i):
         vs = self._vidas_rodada(i)
@@ -184,18 +274,31 @@ class Populacao:
         med = _median(alive)
         cz = sum(cruz) / len(cruz) if cruz else 0.0
         bonus = float(self.cfg.get("pop_bonus_area", 10.0))
-        return {"vidas": len(vs), "mediana_s": round(med, 2), "cruzou_media": round(cz, 2),
+        s = self.slots[i]
+        k = int(self.st["desde"].get(str(i), 0))
+        treinos = sum(1 for l in (s.lives[-k:] if k else []) if not _eh_prova(l))
+        return {"vidas": len(vs), "treinos": max(0, treinos), "mediana_s": round(med, 2), "cruzou_media": round(cz, 2),
                 "cruzou_max": max(cruz) if cruz else 0, "sem_morrer_1": sum(1 for c in cruz if c >= 1),
                 "area_media": round(sum(areas) / len(areas), 2) if areas else 1.0, "area_max": max(areas) if areas else 1,
                 "pontos": round(med + bonus * cz, 2) if vs else 0.0}
 
+    def _minimo(self):
+        return max(1, int(self.cfg.get("pop_rodada_min_vidas", 4)))
+
+    def _tempo_rodada_s(self):
+        return _segundos_desde(self.st.get("inicio"))
+
     def check_round(self, force=False):
-        alvo = int(self.cfg.get("pop_rodada_vidas", 20))
+        alvo = int(self.cfg.get("pop_rodada_vidas", 10))
+        lim_s = float(self.cfg.get("pop_rodada_max_min", 20)) * 60
         with self.lock:
             if self.busy or self.n < 2:
                 return None
             pl = [self.placar(i) for i in range(self.n)]
-            if not force and min(p["vidas"] for p in pl) < alvo:
+            cheia = min(p["vidas"] for p in pl) >= alvo
+            # v8.2: o relogio fecha a rodada se pelo menos 2 Jogadoras tiverem o minimo de provas
+            relogio = lim_s > 0 and self._tempo_rodada_s() >= lim_s and sum(1 for p in pl if p["vidas"] >= self._minimo()) >= 2
+            if not force and not cheia and not relogio:
                 return None
             self.busy = True
         if self.ask and self.cfg.get("pop_examinadora", True) and not force:
@@ -203,14 +306,28 @@ class Populacao:
             return {"ok": True, "aviso": "selecao comecou"}
         return self._rodada(pl)
 
+    def premios_travados(self):
+        return int(self.st.get("rodada", 0)) < int(self.st.get("trava_premios_ate", 0) or 0)
+
+    def chaves_livres(self):
+        return [k for k in MUTAVEIS if not (self.premios_travados() and k in PREMIOS)]
+
     def _falhas(self):
-        return {t["assinatura"] for t in self.st.get("testes", [])[-12:] if t.get("resultado") == "falhou"}
+        """v8.3: testes proibidos = todo teste que ja falhou + todo teste ja feito MAX_REPETICOES vezes"""
+        todos = self.st.get("testes", []) + self.st.get("pendentes", [])
+        cont = {}
+        for t in todos:
+            a = t.get("assinatura")
+            if a:
+                cont[a] = cont.get(a, 0) + 1
+        falhou = {t["assinatura"] for t in self.st.get("testes", []) if t.get("assinatura") and t.get("resultado") == "falhou"}
+        return falhou | {a for a, n in cont.items() if n >= MAX_REPETICOES}
 
     def _sorteio_novo(self, base):
         falhas = self._falhas()
         mud = {}
-        for _ in range(8):
-            mud = mutar(base, self.rng)
+        for _ in range(40):
+            mud = mutar(base, self.rng, chaves=self.chaves_livres())
             if mud and assinatura(base, mud) not in falhas:
                 return mud
         return mud
@@ -219,18 +336,22 @@ class Populacao:
         """a Examinadora escolhe ate 2 mudancas para a copia da campea (None = sorteio)"""
         if not self.ask:
             return None, ""
-        chaves = [k for k in MUTAVEIS]
+        chaves = self.chaves_livres()
         hist = [{"rodada": t.get("rodada"), "teste": t.get("mudancas"), "resultado": t.get("resultado")}
                 for t in self.st.get("testes", [])[-8:]]
+        proibidos = sorted(self._falhas())
         sistema = ("Voce e a EXAMINADORA de uma populacao de redes neurais que aprendem um bullet hell (Evades). "
                    "O objetivo e atravessar o maximo de areas SEM MORRER. Pontos = mediana do tempo vivo + bonus x areas "
                    "atravessadas por vida. A campea sera copiada para o lugar da pior, e voce escolhe NO MAXIMO 2 mudancas "
                    "PEQUENAS nos ajustes dessa copia, para testar uma ideia nova. Compare a tabela: o que as melhores tem de "
                    "diferente das piores? r_morte e r_parada sao CASTIGOS, r_avanco e PREMIO. "
                    "Leia o historico: NUNCA repita um teste que 'falhou' (mesmos ajustes indo na mesma direcao). "
+                   "Os 'testes_proibidos' (ajuste+ sobe, ajuste- desce) ja falharam ou ja foram feitos 3 vezes: escolha OUTRA ideia. "
+                   + ("Premios e castigos (r_*) estao TRAVADOS nesta fase: mexa so nos ajustes de aprendizado. " if self.premios_travados() else "") +
                    "Responda SO JSON: {\"analise\": \"...em portugues, curto\", \"mudancas\": {\"chave\": valor}}. "
                    "Chaves permitidas (min, max): " + json.dumps({k: [nm.LIMITS[k][0], nm.LIMITS[k][1], nm.EXPLICA[k]] for k in chaves}, ensure_ascii=False))
-        user = {"tabela": tabela, "ajustes_da_campea": {k: self.slots[best].tcfg.get(k) for k in chaves}, "historico_de_testes": hist}
+        user = {"tabela": tabela, "ajustes_da_campea": {k: self.slots[best].tcfg.get(k) for k in chaves}, "historico_de_testes": hist,
+                "testes_proibidos": proibidos}
         try:
             txt = self.ask([{"role": "system", "content": sistema}, {"role": "user", "content": json.dumps(user, ensure_ascii=False)}])
             try:
@@ -244,8 +365,8 @@ class Populacao:
             ch = {k: nm.limitar_passo(k, base.get(k), v) for k, v in ch.items()}
             ch = dict(list({k: v for k, v in ch.items() if base.get(k) != v}.items())[:nm.MAX_MUDANCAS])
             if ch and assinatura(base, ch) in self._falhas():
-                log(f"populacao: a Examinadora sugeriu um teste que ja falhou ({assinatura(base, ch)}); vai sorteado")
-                return None, str(rep.get("analise") or "")[:300] + " [repetia um teste que ja falhou: trocado por sorteio]"
+                log(f"populacao: a Examinadora sugeriu um teste proibido ({assinatura(base, ch)}); vai sorteado")
+                return None, str(rep.get("analise") or "")[:300] + " [repetia um teste que ja falhou ou ja foi feito 3 vezes: trocado por sorteio]"
             return (ch or None), str(rep.get("analise") or "")[:400]
         except Exception as e:
             log(f"populacao: Examinadora nao respondeu ({e}); a mudanca vai ser sorteada")
@@ -261,18 +382,21 @@ class Populacao:
             a, b = pl[para]["pontos"], pl[de]["pontos"]
             t = {**t, "pontos_copia": a, "pontos_origem": b, "resultado": "funcionou" if a >= 0.95 * b else "falhou"}
             rest.append(t)
-        self.st["testes"] = (self.st.get("testes", []) + rest)[-30:]
+        self.st["testes"] = (self.st.get("testes", []) + rest)[-200:]
         self.st["pendentes"] = []
         return rest
 
     def _rodada(self, pl):
         try:
-            ordem = sorted(range(self.n), key=lambda i: pl[i]["pontos"], reverse=True)
+            mn = self._minimo()
+            validas = [i for i in range(self.n) if pl[i]["vidas"] >= mn] or list(range(self.n))
+            fora = [i for i in range(self.n) if i not in validas]
+            ordem = sorted(validas, key=lambda i: pl[i]["pontos"], reverse=True)
             best, worst = ordem[0], ordem[-1]
             avaliados = self._avaliar_testes(pl)
             tabela = [{"jogadora": f"J{i + 1}", **pl[i], "ajustes": {k: self.slots[i].tcfg.get(k) for k in MUTAVEIS}} for i in ordem]
             razao = float(self.cfg.get("pop_razao_troca", 0.85))
-            k = max(1, min(self.n // 2, int(round(self.n * float(self.cfg.get("pop_fracao_troca", 0.25))))))
+            k = max(1, min(len(ordem) // 2, int(round(len(ordem) * float(self.cfg.get("pop_fracao_troca", 0.25))))))
             topo, fundo = ordem[:k], ordem[::-1][:k]
             copias, analise = [], ""
             for j, (para, de) in enumerate(zip(fundo, topo)):
@@ -305,6 +429,7 @@ class Populacao:
                 c0 = copias[0] if copias else {}
                 item = {"at": now_iso(), "rodada": self.st["rodada"], "placar": {f"J{i + 1}": pl[i] for i in range(self.n)},
                         "melhor": f"J{best + 1}", "pior": f"J{worst + 1}", "trocou": trocou, "copias": copias,
+                        "fora": [f"J{i + 1}" for i in fora],
                         "mudancas": c0.get("mudancas", {}), "por": c0.get("por", ""), "analise": analise,
                         "testes": [{"para": f"J{t['para'] + 1}", "mudancas": t.get("mudancas"), "resultado": t["resultado"]} for t in avaliados]}
                 append_jsonl(ROUNDS_F, item)
@@ -327,6 +452,8 @@ class Populacao:
     # ---------- a Escola (v8.1) ----------
     def add_escola(self, w, data):
         """trechos de uma vida que atravessou pelo menos 1 area (cortado antes da morte pelo navegador)"""
+        if not self.ativa(w):
+            return {"ok": False, "erro": "Jogadora desligada"}
         s = self.slot(w)
         try:
             cruzou = int((data or {}).get("cruzou") or 0)
@@ -382,7 +509,7 @@ class Populacao:
 
     # ---------- painel ----------
     def resumo(self):
-        alvo = int(self.cfg.get("pop_rodada_vidas", 20))
+        alvo = int(self.cfg.get("pop_rodada_vidas", 10))
         js = []
         lider = None
         pls = [self.placar(i) for i in range(self.n)]
@@ -393,7 +520,7 @@ class Populacao:
         for i, s in enumerate(self.slots):
             t = s.st.get("ultimo_treino") or {}
             last = s.lives[-1] if s.lives else None
-            cz = [int(l["cruzou"]) for l in s.lives if l.get("cruzou") is not None]
+            cz = [int(l["cruzou"]) for l in s.lives if l.get("cruzou") is not None and _eh_prova(l)]
             js.append({"slot": i, "nome": s.nome, "cor": CORES[i % len(CORES)], "fase": s.tcfg["fase"], "versao": s.st["version"],
                        "epoch": s.st["epoch"], "geracao": int(self.st["geracao"].get(str(i), 0)), "rodada": pls[i],
                        "lider": i == lider, "vidas_total": len(s.lives),
@@ -407,8 +534,12 @@ class Populacao:
                        "grafico": [{"s": l["alive_s"], "f": l["fase"], "c": l.get("cruzou")} for l in s.lives[-120:]]})
         return {"jogadoras": js, "n": self.n, "rodada": self.st.get("rodada", 0), "alvo": alvo, "selecionando": self.busy,
                 "faltam": max(0, alvo - min(p["vidas"] for p in pls)) if pls else alvo,
+                "max_jogadoras": MAX_JOGADORAS, "minimo": self._minimo(), "revanches": int(self.cfg.get("cur_revanches", 2)),
+                "tempo_rodada_s": round(self._tempo_rodada_s()), "limite_rodada_s": round(float(self.cfg.get("pop_rodada_max_min", 20)) * 60),
                 "campea": self.st.get("campea"), "ultima": self.st.get("ultima"), "recorde": self.st.get("recorde"),
                 "escola": {"total": len(self.escola), "seq": int(self.st.get("escola_seq", 0)), "por": por},
                 "testes": self.st.get("testes", [])[-10:][::-1], "bonus_area": float(self.cfg.get("pop_bonus_area", 10.0)),
+                "premios_travados": self.premios_travados(), "trava_premios_ate": int(self.st.get("trava_premios_ate", 0) or 0),
+                "testes_proibidos": len(self._falhas()),
                 "demos_total": self.slots[0].demos_total(),
                 "rodadas": read_jsonl(ROUNDS_F, last=30)[::-1], "cores": CORES[:self.n]}

@@ -1,0 +1,24 @@
+Laboratorio Evades IA v8.2 ou v8.3 -> v8.4
+
+O que muda:
+  1. REDE NEURAL MAIOR E COM MEMORIA CURTA
+     - entradas 108 -> 216: o que ela ve agora + o quanto cada coisa MUDOU nos ultimos ~0,15 s
+       (inimigo chegando, mudando de lado). Antes ela via uma foto; agora ve o movimento.
+     - camadas escondidas 64 -> 128 (cerca de 4x mais pesos para aprender desvios).
+     - nada se perde: a rede antiga de cada Jogadora e copiada para dentro da nova e, logo depois
+       de trocar, joga exatamente igual. Os neuronios novos comecam sem influencia e vao aprendendo.
+     - suas jogadas guardadas e a Escola continuam valendo.
+  2. TELA DA PROFESSORA: botao "Professora: eu jogo" no topo do /lab.
+     - todas as redes PARAM na Area 1 (o tempo parado nao conta como vida nem como morte);
+     - abre uma janela grande so com o seu jogo; voce joga com WASD/setas;
+     - cada jogada vai para todas as Jogadoras, que revisam as suas jogadas varias vezes por
+       segundo enquanto esperam;
+     - "Terminar ensino" (ou fechar a janela) e todas voltam a jogar da Area 1.
+     - o Q antigo dentro do /lab foi desligado (ele atrapalhava a Jogadora escolhida).
+  3. Placar sem vidas falsas: vida em que o jogo ficou parado (PC dormindo, aba parada) nao entra
+     no placar nem no recorde; o recorde de 4096 pontos que veio disso e zerado uma vez.
+     A Examinadora tem no maximo 90 s para escolher o teste da rodada (depois vai por sorteio).
+  Inclui tudo da v8.3 (filtro de pellets por movimento etc.), para quem ainda estava na v8.2.
+
+Rode na pasta evades (a que tem local-trainer-v7):  py atualizar_para_v8_4.py
+Pesos, vidas, Escola, suas jogadas, a campea e o numero de Jogadoras ficam como estao.

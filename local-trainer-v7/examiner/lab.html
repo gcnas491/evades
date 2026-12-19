@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Evades - Laboratorio v8.1 (Jogadoras)</title>
+<title>Evades - Laboratorio v8.4 (Jogadoras)</title>
 <style>
   :root{--bg:#0f1312;--surface:#1a2120;--fg:#f0f4f2;--line:#2b3734;--muted:#9fb1a9}
   *{box-sizing:border-box}
@@ -11,6 +11,8 @@
   h1{margin:0;font-size:16px}
   header button,.side button{background:#283732;color:#fff;border:0;border-radius:5px;padding:5px 10px;cursor:pointer;font:inherit}
   header button.pri{background:#2f6fe0}
+  header button.prof{background:#c2410c;font-weight:700}
+  header button.prof.on{background:#16a34a}
   #st{margin-left:auto;color:var(--muted)}
   main{display:grid;grid-template-columns:1fr 330px;flex:1;min-height:0}
   #jogos{display:grid;gap:4px;padding:4px;min-height:0;min-width:0;background:#000}
@@ -29,15 +31,25 @@
   .dot{width:12px;height:12px;border-radius:50%;display:inline-block}
   .num{font-variant-numeric:tabular-nums}
   .ok{color:#5fd38d}.bad{color:#ff7b72}
+  .qtd{display:flex;align-items:center;gap:6px;background:#121816;border:1px solid var(--line);border-radius:6px;padding:2px 4px}
+  .qtd button{width:28px;height:26px;padding:0;font-size:17px;font-weight:700;line-height:1}
+  .qtd button:disabled{opacity:.35;cursor:default}
+  .prova{color:#5fd38d}.rev{color:#ffb84e}
 </style>
 </head>
 <body>
 <header>
-  <h1>Laboratório v8.1 · <span id="nj">?</span> Jogadoras</h1>
+  <h1>Laboratório v8.4</h1>
+  <div class="qtd" title="Quantas Jogadoras treinam ao mesmo tempo. Quem sai guarda tudo e volta igual quando você aumentar de novo.">
+    <button id="menos" type="button" aria-label="Menos uma Jogadora">−</button>
+    <span><b id="nj">?</b> Jogadoras</span>
+    <button id="mais" type="button" aria-label="Mais uma Jogadora">+</button>
+  </div>
   <button class="pri" id="rel" type="button" title="Abre o relatório completo numa janela separada (assim os jogos continuam rodando)">Relatório completo ↗</button>
+  <button class="prof" id="prof" type="button" title="Para TODAS as redes e abre uma tela grande para você jogar. Todas aprendem com as suas jogadas.">🎓 Professora: eu jogo</button>
   <button id="lay" type="button">Modo foco</button>
   <button id="a1" type="button" title="Leva todas para a Área 1 do Central Core (não conta como morte)">⟲ Todas para a Área 1</button>
-  <span class="muted">Clique num jogo para ele receber o teclado · <b>Q</b> você ensina essa Jogadora · <b>Home</b> Área 1 · <b>F2</b> liga/desliga</span>
+  <span class="muted">Clique num jogo para ele receber o teclado · <b>🎓 Professora</b> você joga e todas aprendem · <b>Home</b> Área 1 · <b>F2</b> liga/desliga</span>
   <div id="st">Conectando...</div>
 </header>
 <main>
@@ -50,7 +62,7 @@
     </div>
     <div class="box"><h2>Placar da rodada <span class="muted" id="rod"></span></h2><div id="cards"></div></div>
     <div class="box"><h2>Recorde e Escola</h2><div id="rec" class="muted">Ainda nenhuma vida atravessou uma área inteira.</div></div>
-    <div class="box"><h2>Última seleção</h2><div id="ult" class="muted">Ainda nenhuma. A primeira acontece quando todas tiverem jogado o número de vidas da rodada.</div></div>
+    <div class="box"><h2>Última seleção</h2><div id="ult" class="muted">Ainda nenhuma. A rodada fecha quando todas tiverem feito as provas da rodada (ou quando o tempo da rodada acabar).</div></div>
   </aside>
 </main>
 <script>
@@ -59,13 +71,16 @@ const FN={imitacao:'imitação',dagger:'dagger',reforco:'reforço'};
 let POP=null, CORES=['#ff5c7a','#4ea1ff','#5fd38d','#ffb84e'], FOCO=0;
 const POS={}, TRILHA={};
 const jogos=document.getElementById('jogos');
+/* v8.2: so cria/remove os jogos que mudaram (os outros continuam rodando sem recarregar) */
 function montar(p){
   const port=location.port||'8766';
   CORES=p.cores||CORES;
-  jogos.innerHTML='';
+  [...jogos.children].forEach(t=>{const i=+t.dataset.i;const h=(p.hosts&&p.hosts[i])||'127.0.0.1';if(i>=p.n||t.dataset.h!==h){t.remove();delete POS[i];delete TRILHA[i];}});
+  if(FOCO>=p.n)FOCO=0;
   for(let i=0;i<p.n;i++){
+    if(jogos.querySelector(`.tile[data-i="${i}"]`))continue;
     const h=(p.hosts&&p.hosts[i])||'127.0.0.1';
-    const t=document.createElement('div');t.className='tile'+(i===FOCO?' grande':'');t.dataset.i=i;t.style.borderColor=CORES[i];
+    const t=document.createElement('div');t.className='tile'+(i===FOCO?' grande':'');t.dataset.i=i;t.dataset.h=h;t.style.borderColor=CORES[i];
     t.innerHTML=`<div class="tag" style="color:${CORES[i]}">J${i+1}<span class="muted" id="tg${i}"></span></div><button class="zoom" title="Deixar esta Jogadora grande (modo foco)">⤢</button>`+
       `<iframe id="f${i}" src="http://${h}:${port}/jogo/index.html?train=1&w=${i}" title="Jogadora J${i+1}"></iframe>`;
     t.querySelector('.zoom').onclick=()=>{FOCO=i;jogos.className='foco';ordenar();lay.textContent='Modo grade';};
@@ -89,13 +104,37 @@ function grade(){
 function ordenar(){[...jogos.children].forEach(t=>{const i=+t.dataset.i;t.classList.toggle('grande',i===FOCO);t.style.order=i===FOCO?0:1+i;});grade();}
 lay.onclick=()=>{const f=jogos.className==='grade';jogos.className=f?'foco':'grade';lay.textContent=f?'Modo grade':'Modo foco';ordenar();};
 rel.onclick=()=>window.open('/painel','relatorio_v8','width=1250,height=900');
+/* v8.4: tela da professora: para todas as redes e abre uma janela grande onde VOCE joga */
+let PROFW=null;
+prof.onclick=async()=>{
+  try{await fetch('/api/professora',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({on:true})});}catch(_){}
+  PROFW=window.open('/professora','professora_v84','width=1280,height=860');
+  if(!PROFW)st.textContent='O navegador bloqueou a janela: permita pop-ups para 127.0.0.1:8766';
+  profEstado();
+};
+async function profEstado(){
+  try{const j=await (await fetch('/api/professora')).json();
+    prof.classList.toggle('on',!!j.on);
+    prof.textContent=j.on?'🎓 Você está ensinando (redes paradas)':'🎓 Professora: eu jogo';
+  }catch(_){}
+}
+setInterval(profEstado,3000);profEstado();
+async function mudarQtd(d){
+  if(!POP)return;
+  const n=Math.max(1,Math.min(POP.max_jogadoras||10,POP.n+d));
+  if(n===POP.n)return;
+  menos.disabled=mais.disabled=true;st.textContent=(d>0?'Ligando':'Desligando')+' a J'+(d>0?n:POP.n)+'...';
+  try{await fetch('/api/pop/jogadoras',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({n})});}catch(_){}
+  await load();
+}
+menos.onclick=()=>mudarQtd(-1);mais.onclick=()=>mudarQtd(+1);
 a1.onclick=()=>{for(let i=0;i<(POP?POP.n:4);i++){const f=document.getElementById('f'+i);if(f&&f.contentWindow)f.contentWindow.postMessage({tipo:'evades-cmd',cmd:'area1'},'*');}};
 window.addEventListener('message',ev=>{const d=ev.data;if(!d||d.tipo!=='evades-pos')return;const i=+d.w;if(!(i>=0))return;
   const old=POS[i];POS[i]={...d,at:performance.now()};
   if(!TRILHA[i]||!old||old.area!==d.area||old.world!==d.world)TRILHA[i]=[];
   if(d.fx!=null){TRILHA[i].push([d.fx,d.fy]);if(TRILHA[i].length>60)TRILHA[i].shift();}
   const tg=document.getElementById('tg'+i);
-  if(tg)tg.textContent=' · área '+((d.area|0)+1)+' · '+(d.aliveMs/1000).toFixed(0)+'s'+(d.human?' · VOCÊ':'')+(d.paused?' · pausada':'')+(d.spd?' · vel '+d.spd[0]+' regen '+d.spd[1]:'');
+  if(tg)tg.innerHTML=' · área '+((d.area|0)+1)+' · '+(d.aliveMs/1000).toFixed(0)+'s'+(d.vida&&!d.human?' · <span class="'+(d.vida==='prova'?'prova':'rev')+'">'+e(d.vida)+'</span>':'')+(d.human?' · VOCÊ':'')+(d.paused?' · pausada':'')+(d.spd?' · vel '+d.spd[0]+' regen '+d.spd[1]:'');
 });
 /* desenho "as 4 juntas": uma faixa por área ocupada; todas na mesma área = sobrepostas (como os carros do vídeo) */
 function desenhar(){
@@ -127,19 +166,21 @@ async function load(){
   try{
     const p=await (await fetch('/api/pop')).json();
     const novo=!POP||POP.n!==p.n||JSON.stringify(POP.hosts)!==JSON.stringify(p.hosts);
-    POP=p;nj.textContent=p.n;
+    POP=p;nj.textContent=p.n;menos.disabled=p.n<=1;mais.disabled=p.n>=(p.max_jogadoras||10);
     if(novo)montar(p);
-    rod.textContent='· rodada '+(p.rodada+1)+' · '+(p.selecionando?'selecionando...':'faltam '+p.faltam+' vidas');
+    const mins=Math.max(0,Math.ceil(((p.limite_rodada_s||0)-(p.tempo_rodada_s||0))/60));
+    rod.textContent='· rodada '+(p.rodada+1)+' · '+(p.selecionando?'selecionando...':'faltam '+p.faltam+' provas'+(p.limite_rodada_s?' ou '+mins+' min':''));
     cards.innerHTML=p.jogadoras.map(j=>{const r=j.rodada;return `<div class="j"><span class="dot" style="background:${j.cor}"></span>
       <div><b>${e(j.nome)}</b> ${j.lider?'👑':''} <span class="muted">${e(FN[j.fase]||j.fase)} · pesos v${e(j.versao)} · geração ${e(j.geracao)}${j.conectada?'':' · <span class="bad">sem sinal</span>'}</span><br>
-      <span class="muted num">${r.vidas} vidas · mediana ${r.mediana_s}s · atravessa ${r.cruzou_media} áreas/vida · recorde ${j.recorde_areas}</span></div>
+      <span class="muted num">${r.vidas} provas${r.vidas<(p.minimo||4)?' <span class="bad">(poucas)</span>':''} + ${r.treinos||0} revanches · mediana ${r.mediana_s}s · atravessa ${r.cruzou_media} áreas/prova · recorde ${j.recorde_areas}</span></div>
       <div class="num" style="font-size:16px;font-weight:700">${r.pontos}</div></div>`;}).join('')+
       (p.campea?`<div class="muted" style="margin-top:6px">Campeã: <b>${e(p.campea.jogadora)}</b> na rodada ${e(p.campea.rodada)} (${e(p.campea.pontos)} pontos)</div>`:'');
     const u=p.ultima, mv=m=>Object.entries(m||{}).map(([k,v])=>k+'='+v).join(', ');
     const cps=u&&(u.copias||(u.trocou?[{para:u.pior,de:u.melhor,mudancas:u.mudancas,por:u.por}]:[]));
-    if(u)ult.innerHTML=`Rodada ${e(u.rodada)}: campeã <b>${e(u.melhor)}</b>. `+(cps.length?cps.map(c=>`<b>${e(c.para)}</b> copiou a ${e(c.de)} e testa ${e(mv(c.mudancas))} <span class="muted">(${c.por==='examinadora'?'Examinadora':'sorteio'})</span>`).join('<br>'):'Ninguém copiado: a diferença foi pequena.');
+    if(u)ult.innerHTML=`Rodada ${e(u.rodada)}: campeã <b>${e(u.melhor)}</b>. `+(u.fora&&u.fora.length?`<span class="muted">Fora da seleção (poucas provas): ${e(u.fora.join(', '))}.</span> `:'')+(cps.length?cps.map(c=>`<b>${e(c.para)}</b> copiou a ${e(c.de)} e testa ${e(mv(c.mudancas))} <span class="muted">(${c.por==='examinadora'?'Examinadora':'sorteio'})</span>`).join('<br>'):'Ninguém copiado: a diferença foi pequena.');
     const rc=p.recorde, es=p.escola||{};
-    rec.innerHTML=(rc?`Recorde: <b>${e(rc.jogadora)}</b> atravessou <b>${e(rc.areas)}</b> área(s) seguidas sem morrer${rc.de_area?' (a partir da área '+e(rc.de_area)+')':''}.`:'Ainda nenhuma vida atravessou uma área inteira.')+
+    rec.innerHTML=(rc?`Recorde da prova: <b>${e(rc.jogadora)}</b> saiu da Área 1 e atravessou <b>${e(rc.areas)}</b> de 40 áreas sem morrer.`:'Ainda nenhuma prova passou da Área 1.')+
+      `<br>Didática: cada vida que começa na Área 1 é uma <span class="prova">prova</span> (só elas contam pontos). Depois de morrer ela faz ${e(p.revanches??2)} <span class="rev">revanche(s)</span> no lugar onde morreu e volta para a Área 1.`+
       `<br>Escola: ${e(es.total||0)} momentos de vidas que passaram de área (todas revisam). Suas jogadas: ${e(p.demos_total||0)}.`;
     st.textContent=p.jogadoras.filter(j=>j.conectada).length+' de '+p.n+' conectadas';
   }catch(_){st.textContent='Servidor desligado';}
