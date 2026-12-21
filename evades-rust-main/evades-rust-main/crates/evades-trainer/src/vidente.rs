@@ -16,9 +16,26 @@ pub struct Config {
     pub feixe: usize,
     /// de quantos em quantos ticks mede a folga
     pub amostra: u64,
+    /// v9.7: sem inimigo a menos de `calmo` tiles, ela pensa rápido (1 futuro, feixe 1). 0 = desliga
+    pub calmo: f64,
+    /// v9.7: modo fundo (áreas onde ela costuma falhar): mais futuros, feixe maior e olha 2x mais longe
+    pub fundo: bool,
 }
 impl Default for Config {
-    fn default() -> Self { Self { futuros: 2, h1: 9, h2: 30, feixe: 3, amostra: 3 } }
+    fn default() -> Self { Self { futuros: 2, h1: 9, h2: 30, feixe: 3, amostra: 3, calmo: 6.0, fundo: false } }
+}
+impl Config {
+    /// v9.7: a configuração que ela usa NESTE quadro (rápida no calmo, funda onde ela falha)
+    pub fn para(&self, folga_agora: f64) -> (Config, u8) {
+        let mut c = *self;
+        if self.fundo {
+            c.futuros = self.futuros.max(3); c.feixe = self.feixe.max(4); c.h2 = self.h2 * 2;
+            (c, 2)
+        } else if self.calmo > 0. && folga_agora > self.calmo {
+            c.futuros = 1; c.feixe = 1;
+            (c, 0)
+        } else { (c, 1) }
+    }
 }
 
 pub struct Plano {
@@ -29,6 +46,8 @@ pub struct Plano {
     pub folga: f64,
     /// caminhos de cada 1ª ação no futuro 0 (em tiles, relativos ao herói) e se sobreviveu
     pub leque: Option<Vec<(Vec<[f32; 2]>, bool)>>,
+    /// v9.7: 0 = pensou rápido (calmo), 1 = normal, 2 = fundo
+    pub modo: u8,
 }
 
 fn folga(w: &World) -> f64 {
@@ -67,7 +86,10 @@ fn nota(vivo: bool, ticks: u64, f: f64, avanco: f64) -> f64 {
     folga * 6. - perto + avanco.clamp(-50., 50.) * 4.
 }
 
-pub fn planejar(w: &World, cfg: &Config, com_leque: bool) -> Plano {
+pub fn planejar(w: &World, cfg0: &Config, com_leque: bool) -> Plano {
+    let f_agora = folga(w);
+    let (cfg_q, modo) = cfg0.para(if f_agora.is_finite() { f_agora } else { 99. });
+    let cfg = &cfg_q;
     let mut notas = [f64::INFINITY; 9];
     let x0 = w.position();
     let p0 = w.progress();
@@ -109,10 +131,10 @@ pub fn planejar(w: &World, cfg: &Config, com_leque: bool) -> Plano {
     }
     let mut acao = 0;
     for a in 1..9 { if notas[a] > notas[acao] { acao = a; } }
-    let f0 = folga(w);
+    let f0 = f_agora;
     let morre = notas.iter().filter(|&&n| n < -500_000.).count();
     let perigo = f0 < 1.5 || morre > 0;
-    Plano { acao, notas, perigo, folga: if f0.is_finite() { f0 } else { 99. }, leque: if com_leque { Some(leque) } else { None } }
+    Plano { acao, notas, perigo, folga: if f0.is_finite() { f0 } else { 99. }, leque: if com_leque { Some(leque) } else { None }, modo }
 }
 
 /// prova só da Professora (para ver se ela sabe jogar antes de ensinar)

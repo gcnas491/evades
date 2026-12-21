@@ -73,8 +73,11 @@ pub fn servir(cfg: vidente::Config, cada: u64) -> Result<(), String> {
                 out.flush().ok();
                 if m["prof"].as_bool().unwrap_or(false) {
                     let prof = if mundo.alive() {
-                        let p = vidente::planejar(mundo, &cfg, m["leque"].as_bool().unwrap_or(false));
-                        json!({"a": p.acao, "notas": p.notas.iter().map(|n| (n * 10.).round() / 10.).collect::<Vec<_>>(), "perigo": p.perigo,
+                        // v9.7: "fundo": true nas áreas onde a Professora costuma falhar
+                        let mut c = cfg;
+                        if m["fundo"].as_bool().unwrap_or(false) { c.fundo = true; }
+                        let p = vidente::planejar(mundo, &c, m["leque"].as_bool().unwrap_or(false));
+                        json!({"a": p.acao, "notas": p.notas.iter().map(|n| (n * 10.).round() / 10.).collect::<Vec<_>>(), "perigo": p.perigo, "modo": p.modo,
                             "folga": (p.folga * 100.).round() / 100.,
                             "leque": p.leque.map(|l| l.into_iter().map(|(c, ok)| json!({"p": c.iter().map(|q| [(q[0] * 100.).round() / 100., (q[1] * 100.).round() / 100.]).collect::<Vec<_>>(), "ok": ok})).collect::<Vec<_>>())})
                     } else { Value::Null };

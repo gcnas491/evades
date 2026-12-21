@@ -4,7 +4,7 @@
 //!   evades-trainer velocidade [--mundos 12] [--segundos 20]
 //!   evades-trainer quadros [--saida pasta] [--areas 1-40] [--por-area 30] [--largura 720] [--limpo] [--png 6]
 //!   evades-trainer prova --politica vidente [--sementes 1-8] [--segundos 120] [--paralelo 4]
-//!   evades-trainer servir [--futuros 2] [--feixe 3]     (um mundo para a escola v9, via stdin/stdout)
+//!   evades-trainer servir [--futuros 2] [--feixe 3] [--calmo 6] (v9.7: 0 desliga a pressa no calmo)     (um mundo para a escola v9, via stdin/stdout)
 //!   evades-trainer reais --entrada data/clips --saida pasta     (converte os JPG dos clipes para a visão)
 //! Toda saída é uma linha JSON por resultado (o laboratório lê isso).
 use evades_trainer::*;
@@ -86,6 +86,8 @@ fn vcfg(args: &[String]) -> vidente::Config {
         h2: arg(args, "--h2", &d.h2.to_string()).parse().unwrap_or(d.h2),
         feixe: arg(args, "--feixe", &d.feixe.to_string()).parse().unwrap_or(d.feixe),
         amostra: d.amostra,
+        calmo: arg(args, "--calmo", &d.calmo.to_string()).parse().unwrap_or(d.calmo),
+        fundo: arg(args, "--fundo", "0") == "1",
     }
 }
 

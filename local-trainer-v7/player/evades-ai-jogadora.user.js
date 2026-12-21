@@ -191,9 +191,9 @@
   }
   function dbgCanvasRef() { try { return dbgCanvas; } catch (_) { return null; } }
 
-  function makeEvent(type, k) {
+  function makeEvent(type, k, rep) {
     const e = new KeyboardEvent(type, {
-      key: k.key, code: k.code, keyCode: k.keyCode, which: k.keyCode, charCode: 0,
+      key: k.key, code: k.code, keyCode: k.keyCode, which: k.keyCode, charCode: 0, repeat: !!rep,   // v9.7: repetição marcada como no teclado de verdade
       bubbles: true, cancelable: true, composed: true, view: window,
     });
     try { Object.defineProperty(e, 'keyCode', { get: () => k.keyCode }); } catch (_) {}
@@ -201,10 +201,10 @@
     e.__evadesAI = true;
     return e;
   }
-  function fireKey(type, k) {
+  function fireKey(type, k, rep) {
     if (Bridge.mode === 'windows') return;
     const target = gameCanvas() || document;
-    try { target.dispatchEvent(makeEvent(type, k)); } catch (_) {}
+    try { target.dispatchEvent(makeEvent(type, k, rep)); } catch (_) {}
   }
 
   function variants(dir) {
@@ -300,7 +300,7 @@
   let repeatTimer = null;
   function startRepeat() {
     if (repeatTimer || Bridge.mode === 'windows') return;
-    repeatTimer = setInterval(() => { for (const d of held) for (const k of variants(d)) fireKey('keydown', k); }, 250);
+    repeatTimer = setInterval(() => { for (const d of held) for (const k of variants(d)) fireKey('keydown', k, true); }, 250);
   }
   function stopRepeat() { if (repeatTimer) { clearInterval(repeatTimer); repeatTimer = null; } }
 

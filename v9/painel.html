@@ -27,6 +27,7 @@ pre{white-space:pre-wrap;font-size:12px;color:var(--m);margin:0;max-height:260px
 <button id="bP">Pausar tudo</button><button id="bO">Desenhos: ligados</button>
 <span><select id="sTodas"></select><button id="bT">Todas recomeçam nessa área</button></span>
 <button class="pri" id="bE">Exportar campeã para o Tampermonkey</button>
+<button class="pri" id="bPac" title="Junta todos os dados do laboratório num ZIP na pasta Downloads, para mandar no chat">Pacote de dados para análise</button>
 <span class="camp" id="camp">conectando…</span></header>
 <nav><a href="#jogos">Jogos</a><a href="#cerebro">Cérebro das Jogadoras</a><a href="#mortes">Mortes</a><a href="#banca">Banca e campeã</a><a href="#versoes">Versões (backups)</a><a href="#diario">Diário</a></nav>
 <div class="avisos" id="avisos"></div>
@@ -94,7 +95,8 @@ for(let a=1;a<=40;a++){$('sTodas').add(new Option('área '+a,a));$('cArea').add(
 $('bP').onclick=()=>post('/api/pausa').then(r=>$('bP').textContent=r.pausado?'Continuar':'Pausar tudo');
 $('bO').onclick=()=>post('/api/overlay').then(r=>$('bO').textContent='Desenhos: '+(r.overlay?'ligados':'desligados'));
 $('bT').onclick=()=>post('/api/todas?area='+$('sTodas').value).then(tick);
-$('bE').onclick=()=>{if(confirm('Gravar a campeã atual em local-trainer-v7/data/neural/campea.json? (a anterior vai para backup_v9)'))post('/api/exportar').then(r=>alert(r.msg))};
+$('bPac').onclick=()=>{const b=$('bPac'),t=b.textContent;b.disabled=true;b.textContent='Montando o pacote... (pode levar 1 min)';post('/api/pacote').then(r=>alert(r.msg)).catch(e=>alert('erro: '+e)).finally(()=>{b.disabled=false;b.textContent=t})};
+$('bE').onclick=async()=>{let prev='';try{prev=(await (await fetch('/api/exportar')).json()).endereco||''}catch(_){}const e=prompt('Endereço do seu servidor (o da barra do navegador). Pode pôr mais de um, separados por espaço:',prev||'http://localhost:8080');if(!e)return;post('/api/exportar?endereco='+encodeURIComponent(e)).then(r=>alert(r.msg))};
 const acao=(a,v)=>post(`/api/jogadora?j=${selJ}&acao=${a}${v!=null?'&v='+encodeURIComponent(v):''}`).then(r=>{if(r&&r.ok===false)alert(r.msg);tick()});
 $('cFase').onchange=e=>acao('fase',e.target.value);$('cArea').onchange=e=>acao('area',e.target.value);
 $('cPausa').onclick=()=>acao('pausar');$('cBanca').onclick=()=>acao('banca');
@@ -134,9 +136,9 @@ if(q.overlay!==false){
  if(q.ap!=null)seta(q.ap,'#5aff8a',34);seta(q.aj,'#ff7af5',24);
  if(q.probs){const w=8*u;q.probs.forEach((p,i)=>{g.fillStyle=i===q.aj?'#ff7af5':'#aaa';g.fillRect(6*u+i*(w+2*u),q.H-6*u-p*40*u,w,p*40*u)})}}
 const fu=Math.min(u,1.3);g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,q.W,18*fu);g.fillStyle='#fff';g.font=(12*fu)+'px system-ui';
-g.fillText(`área ${q.area} · ${q.segundos}s · ${q.aula?'AULA DA MORTE':AJ[q.ajuda]||q.ajuda}${q.perigo?' · PERIGO':''}`,6*fu,13*fu)}
+g.fillText(`área ${q.area} · ${q.segundos}s · ${q.aula?'AULA DA MORTE':AJ[q.ajuda]||q.ajuda}${q.perigo?' · PERIGO':''}${q.rede?' · rede '+q.rede.perfil+(q.rede.atraso!=null?' '+q.rede.atraso+'ms':''):''}`,6*fu,13*fu)}
 function painelDecisao(M,q){const P=E.jogadoras[M.j];$('fT').innerHTML=`<span class="pt" style="background:${P.cor}"></span>${P.nome} · tela grande`;
-$('fInfo').innerHTML=`área <b>${q.area}</b> · ${q.segundos}s nesta vida · máx área ${q.areaMax} · v${q.versao}<br>${q.aula?'<b class="am">aula da morte</b>':AJ[q.ajuda]||q.ajuda} · Professora assume ${pct(q.beta)}${q.perigo?' · <b class="ru">PERIGO</b>':''}${q.folga!=null?' · folga '+q.folga+' tiles':''}`;
+$('fInfo').innerHTML=`área <b>${q.area}</b> · ${q.segundos}s nesta vida · máx área ${q.areaMax} · v${q.versao}<br>${q.aula?'<b class="am">aula da morte</b>':AJ[q.ajuda]||q.ajuda} · Professora assume ${pct(q.beta)}${q.perigo?' · <b class="ru">PERIGO</b>':''}${q.folga!=null?' · folga '+q.folga+' tiles':''}${q.rede?'<br>rede simulada: <b>'+q.rede.perfil+'</b>'+(q.rede.atraso!=null?' · a tela está '+q.rede.atraso+' ms atrasada':''):''}${q.profModo!=null?' · Professora pensou '+['rápido (calmo)','normal','fundo'][q.profModo]:''}`;
 const notas=q.notas||[],vivas=notas.filter(n=>n>-1e5),mx=Math.max(1,...vivas),mn=Math.min(0,...vivas);
 let h='<tr><th></th><th>Professora</th><th></th><th>rede</th><th></th></tr>';
 for(let a=0;a<9;a++){const n=notas[a],morre=n!=null&&n<=-1e5,w=n==null||morre?0:Math.max(2,100*(n-mn)/Math.max(1e-6,mx-mn)),p=q.probs?q.probs[a]:0;
@@ -185,8 +187,9 @@ $('fLeg').textContent=F.length?'Do mais antigo (cinza) ao mais novo (amarelo): '
 
 /* ---------- banca ---------- */
 function banca(){const B=E.banca;let h=B.progresso?`<p class="am">testando ${E.jogadoras[B.progresso.j]?.nome||''} v${B.progresso.versao}… ${B.progresso.feitos}/${B.progresso.total} sementes</p>`:'';
-const V=E.v96||{};h+=`<p class="m">${B.total} provas: sementes ${B.sementes.join(', ')} começando nas áreas ${(V.faixas||[1]).join(', ')} · ${B.segundos} s cada · nota = média de áreas atravessadas desde o início da prova (+0,5 sem morte, +5 se terminar). Para virar campeã, a nova precisa passar a atual por mais que o ruído da banca.${V.campeaFaixas?'<br>Campeã por faixa: '+V.campeaFaixas.map(f=>'área '+f.a+': '+f.nota).join(' · '):''}</p><div class="scroll"><table><tr><th>quando</th><th>quem</th><th>nota</th><th>mortes</th></tr>`;
-for(const b of [...B.historico].reverse())h+=`<tr class="${E.campea&&b.quem===E.campea.quem&&b.versao===E.campea.versao?'sel':''}"><td>${hora(b.t)}</td><td>${b.quem} v${b.versao}</td><td>${b.nota}</td><td>${b.mortes}/${B.total}</td></tr>`;
+const V=E.v96||{};h+=`<p class="m">${B.total} provas: sementes ${B.sementes.join(', ')} começando nas áreas ${(V.faixas||[1]).join(', ')} · ${B.segundos} s cada · nota = média de áreas atravessadas desde o início da prova (+0,5 sem morte, +5 se terminar). Para virar campeã, a nova precisa passar a atual por mais que o ruído da banca.${V.campeaFaixas?'<br>Campeã por faixa: '+V.campeaFaixas.map(f=>'área '+f.a+': '+f.nota).join(' · '):''}</p><div class="scroll"><table><tr><th>quando</th><th>quem</th><th>nota</th><th>limpa</th><th>decide</th><th>mortes</th></tr>`;
+for(const b of [...B.historico].reverse())h+=`<tr class="${E.campea&&b.quem===E.campea.quem&&b.versao===E.campea.versao?'sel':''}"><td>${hora(b.t)}</td><td>${b.quem} v${b.versao}</td><td>${b.nota}</td><td>${b.notaLimpa??'—'}</td><td title="${(b.porPerfil||[]).map(p=>p.perfil+' '+p.nota).join(' · ')}">${b.notaCrit??'—'}</td><td>${b.mortes}/${B.total}</td></tr>`;
+const V7=E.v97||{};if(V7.rede)h+='</table></div><h3 style="margin:10px 0 4px">Simulador de servidor'+(V7.servidor?'':' (desligado)')+'</h3><p class="m">Banca: sementes jogam com '+(V7.bancaPerfis||[]).join(' / ')+'. Campeã decidida pela nota <b>'+V7.criterio+'</b> (limpa = só até a 1ª queda no Voidborne).'+(V7.campea&&V7.campea.notaLimpa!=null?' Campeã: com Voidborne '+V7.campea.nota+' · limpa '+V7.campea.notaLimpa:'')+'</p><table><tr><th>rede</th><th>ping médio</th><th>vidas</th><th>mortes</th><th>áreas/vida</th></tr>'+V7.rede.map(x=>`<tr><td>${x.perfil}</td><td>${x.pingMedio??'—'} ms</td><td>${x.vidas}</td><td>${x.mortesPct}%</td><td>${x.areasPorVida}</td></tr>`).join('')+'<tr><td colspan=5></td></tr>';
 $('bancaH').innerHTML=h+'</table></div>';const R=E.recordes;
 $('camp').innerHTML=(E.campea?`campeã: <b>${E.campea.quem} v${E.campea.versao}</b> · nota ${E.campea.nota}`:'sem campeã ainda')+'<br>'+
  `recorde treino: ${R.vida?R.vida.quem+' área '+R.vida.area:'—'} · recorde banca: ${R.banca?R.banca.quem+' v'+R.banca.versao+' área '+R.banca.area:'—'}`}

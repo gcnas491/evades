@@ -15,6 +15,7 @@ const { Worker } = require('worker_threads');
 
 const RAIZ = path.resolve(__dirname, '..');
 const LT = path.join(RAIZ, 'local-trainer-v7');
+const RAIZ_EVADES = path.resolve(LT, '..');
 const DADOS = path.join(RAIZ, 'data', 'v9');
 // v9.5: acha o simulador mesmo com a pasta dentro de outra (evades-rust-main\\evades-rust-main)
 const EXE = (() => {
@@ -36,17 +37,27 @@ const PADRAO = {
   futuros: 2, feixe: 3, ticks_por_decisao: 6, vida_max_segundos: 900, partir_da_campea_v8: true,
   treino_voidborne: 0.15,   // v9.5: fração das vidas que treinam direto no mapa Voidborne
   // v9.6
-  config_versao: 96,
+  config_versao: 97,
   banca_faixas: [1, 10, 20, 30],          // a banca começa provas em cada faixa de áreas
   curriculo_fracao: 0.55,                 // vidas que começam nas áreas onde ela mais morre
   margem_campea: 'auto',                  // quanto a nova precisa superar a campeã ('auto' = ruído da banca)
   regressao_provas: 3,                    // bancas ruins seguidas até voltar sozinha para a melhor versão
   atraso_max_decisoes: 2,                 // atraso de 0..200 ms (ping + captura)
   tremor_camera: 0.03,                    // fração dos quadros com tranco de câmera
-  alturas_tela: [405, 450],               // 405 = 16:9, 450 = janela 16:10 (ex.: 1152x720)
+  alturas_tela: [405, 450, 387],          // 405 = 16:9, 450 = janela 16:10 (ex.: 1152x720), 387 = janela 1384x744 (v9.7)
   peso_sem_professor: 0.3,                // áreas onde nem a Professora passa: exemplos valem menos
   relatorio_minutos: 30,
+  // v9.7
+  servidor_simulado: true,                // simulador de servidor entre a Jogadora e o mundo (v9/servidor.js)
+  rede_perfis: require('./servidor.js').PERFIS_PADRAO,   // ping (ida e volta, ms), variação, reenvio, picos, quadros perdidos
+  rede_pesos: require('./servidor.js').PESOS_PADRAO,     // quantas vidas treinam em cada perfil
+  banca_perfis: ['local', 'lan', 'remoto'],              // perfil de cada semente da banca (fixo: a prova continua comparável)
+  campea_criterio: 'media',               // 'com_voidborne', 'limpa' (só até a 1ª queda) ou 'media' das duas
+  peso_segurar: 2,                        // jeito de gente: segura a tecla quando a troca quase não ajuda (1 = desliga)
+  professora_calmo: 6,                    // sem inimigo a menos de N tiles a Professora pensa rápido (0 = desliga)
+  variar_cores: 0.03,                     // variação de cor por vida no treino (0 = desliga); a banca vê as cores puras
 };
+const NOVOS_97 = ['variar_cores', 'servidor_simulado', 'rede_perfis', 'rede_pesos', 'banca_perfis', 'campea_criterio', 'peso_segurar', 'professora_calmo'];
 const MUDOU_96 = { banca_sementes: [101, 102, 103], banca_segundos: 60, banca_a_cada_updates: 2000, imitacao_exemplos: 6000 };
 const CFG_F = path.join(DADOS, 'config.json');
 let CFG = Object.assign({}, PADRAO);
@@ -58,7 +69,12 @@ try {
     for (const k of Object.keys(PADRAO)) if (!(k in salvo)) CFG[k] = PADRAO[k];
     fs.writeFileSync(CFG_F, JSON.stringify(CFG, null, 2));
   }
-} catch (_) { CFG = Object.assign(CFG, MUDOU_96); fs.writeFileSync(CFG_F, JSON.stringify(CFG, null, 2)); }
+  if ((CFG.config_versao | 0) < 97) {   // v9.7: simulador de servidor, nota limpa, tela 1384x744
+    for (const k of NOVOS_97) if (!(k in salvo)) CFG[k] = PADRAO[k];
+    if (Array.isArray(CFG.alturas_tela) && !CFG.alturas_tela.includes(387)) CFG.alturas_tela = CFG.alturas_tela.concat([387]);
+    CFG.config_versao = 97; fs.writeFileSync(CFG_F, JSON.stringify(CFG, null, 2));
+  }
+} catch (_) { CFG = Object.assign(CFG, MUDOU_96, { config_versao: 97 }); fs.writeFileSync(CFG_F, JSON.stringify(CFG, null, 2)); }
 const lerJ = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { return d; } };
 const salvarJ = (f, o) => { fs.writeFileSync(f + '.tmp', JSON.stringify(o)); fs.renameSync(f + '.tmp', f); };
 const anexar = (f, o) => fs.appendFileSync(path.join(DADOS, f), JSON.stringify(o) + '\n');
@@ -116,7 +132,8 @@ let pausado = false, overlay = true, desligando = false, focoK = -1;
 const MUNDOS_ULTIMA_REDE = {};
 function novoMundo(dados) {
   const k = MUNDOS.length;
-  const w = new Worker(path.join(__dirname, 'mundo.js'), { workerData: Object.assign({ k, lt: LT, exe: EXE, voidTreino: CFG.treino_voidborne, atrasoMax: CFG.atraso_max_decisoes, tremor: CFG.tremor_camera, alturas: CFG.alturas_tela, ticks: CFG.ticks_por_decisao, futuros: CFG.futuros, feixe: CFG.feixe, maxSeg: CFG.vida_max_segundos, semente0: 1000 + Date.now() % 100000 * 10 }, dados) });
+  const w = new Worker(path.join(__dirname, 'mundo.js'), { workerData: Object.assign({ k, lt: LT, exe: EXE, voidTreino: CFG.treino_voidborne,
+    servidor: CFG.servidor_simulado, perfis: CFG.rede_perfis, pesosRede: CFG.rede_pesos, pesoSegurar: CFG.peso_segurar, calmo: CFG.professora_calmo, variarCores: CFG.variar_cores, atrasoMax: CFG.atraso_max_decisoes, tremor: CFG.tremor_camera, alturas: CFG.alturas_tela, ticks: CFG.ticks_por_decisao, futuros: CFG.futuros, feixe: CFG.feixe, maxSeg: CFG.vida_max_segundos, semente0: 1000 + Date.now() % 100000 * 10 }, dados) });
   const M = { k, w, ...dados, vidas: 0 }; delete M.rede; MUNDOS.push(M);
   w.on('message', m => receber(M, m));
   w.on('error', e => { ERROS.push(String(e.stack || e)); log('erro no mundo', k, e.message); });
@@ -230,9 +247,22 @@ function cicloTreino() {
 setTimeout(cicloTreino, 50);
 
 /* ---------- banca fixa e campeã (v9.6: por faixas de áreas, trava de regressão) ---------- */
-function tarefasBanca() { const t = []; for (const a of CFG.banca_faixas) for (const s of CFG.banca_sementes) t.push({ semente: s + a * 1000, area: a }); return t; }
+function tarefasBanca() {
+  const t = [], pf = CFG.servidor_simulado && Array.isArray(CFG.banca_perfis) && CFG.banca_perfis.length ? CFG.banca_perfis : ['local'];
+  for (const a of CFG.banca_faixas) CFG.banca_sementes.forEach((s, i) => t.push({ semente: s + a * 1000, area: a, perfil: pf[i % pf.length] }));
+  return t;
+}
 // pontos de uma prova: áreas que ela atravessou a partir de onde começou (+0,5 sem morrer, +5 se terminar)
 const pontos = r => (r.areaMax - (r.areaInicio || 1)) + (r.completo ? 5 : 0) + (!r.morreu ? 0.5 : 0);
+// v9.7: pontos "limpos" = só até a 1ª queda no Voidborne (desvio de verdade, sem resgate)
+const pontosLimpa = r => r.areaLimpa == null ? pontos(r) : (r.areaLimpa - (r.areaInicio || 1)) + (r.completo && !r.quedas ? 5 : 0) + (!r.morreu && !r.quedas ? 0.5 : 0);
+const notaLimpa = res => res.length ? +(res.reduce((a, r) => a + pontosLimpa(r), 0) / res.length).toFixed(2) : 0;
+function notaCrit(res) {   // a nota que decide a campeã
+  if (CFG.campea_criterio === 'limpa') return notaLimpa(res);
+  if (CFG.campea_criterio === 'com_voidborne') return nota(res);
+  return +((nota(res) + notaLimpa(res)) / 2).toFixed(2);
+}
+function porPerfil(res) { const f = {}; for (const r of res) { const p = r.perfil || 'local'; (f[p] = f[p] || []).push(pontos(r)); } return Object.keys(f).map(p => ({ perfil: p, nota: +(f[p].reduce((x, y) => x + y, 0) / f[p].length).toFixed(2), n: f[p].length })); }
 function nota(res) { return res.length ? +(res.reduce((a, r) => a + pontos(r), 0) / res.length).toFixed(2) : 0; }
 function porFaixa(res) { const f = {}; for (const r of res) { const a = r.areaInicio || 1; (f[a] = f[a] || []).push(pontos(r)); } return Object.keys(f).map(a => ({ a: +a, nota: +(f[a].reduce((x, y) => x + y, 0) / f[a].length).toFixed(2), n: f[a].length })); }
 function erroPadrao(res) { const p = res.map(pontos), n = p.length; if (n < 2) return 1; const m = p.reduce((a, b) => a + b, 0) / n; return Math.sqrt(p.reduce((a, b) => a + (b - m) ** 2, 0) / (n - 1) / n); }
@@ -240,11 +270,11 @@ function margem(a, b) {
   if (CFG.margem_campea !== 'auto' && Number.isFinite(+CFG.margem_campea)) return +CFG.margem_campea;
   return +Math.max(0.25, 1.5 * Math.sqrt(erroPadrao(a) ** 2 + erroPadrao(b || a) ** 2)).toFixed(2);
 }
-const novaBanca = b => b && b.esquema === 96;
+const novaBanca = b => b && b.esquema === 97;
 const ALERTAS = [];
 function alerta(txt, nivel = 'am') { ALERTAS.push({ t: Date.now(), txt, nivel }); if (ALERTAS.length > 30) ALERTAS.shift(); log('AVISO: ' + txt); }
-// a campeã antiga (nota da banca velha, só área 1) passa de novo pela banca nova antes de valer
-if (campea && campea.esquema !== 96) {
+// a campeã antiga (banca de outra versão) passa de novo pela banca nova antes de valer (v9.7: banca com rede simulada)
+if (campea && campea.esquema !== 97) {
   const r = NE.deserialize(campea.rede);
   if (r) { campea.rede = NE.serialize(r); setTimeout(() => { BANCA.w.postMessage({ tipo: 'banca', j: -1, versao: campea.versao, id: 'campea', rede: campea.rede, tarefas: tarefasBanca(), maxSeg: CFG.banca_segundos }); log('a campeã ' + campea.quem + ' v' + campea.versao + ' refaz a prova na banca nova (faixas ' + CFG.banca_faixas.join(', ') + ')'); }, 500); }
 }
@@ -252,26 +282,28 @@ function fimBanca(m) {
   BANCA.progresso = null;
   const n = nota(m.res);
   if (m.id === 'campea') {   // nota nova da campeã antiga
-    campea = Object.assign(campea, { nota: n, res: m.res, esquema: 96, faixas: porFaixa(m.res) });
+    campea = Object.assign(campea, { nota: n, notaLimpa: notaLimpa(m.res), notaCrit: notaCrit(m.res), porPerfil: porPerfil(m.res), res: m.res, esquema: 97, faixas: porFaixa(m.res) });
     salvarJ(path.join(DADOS, 'campea.json'), campea);
     log('campeã ' + campea.quem + ' v' + campea.versao + ' na banca nova: nota ' + n + ' (' + campea.faixas.map(f => 'área ' + f.a + ': ' + f.nota).join(' · ') + ')');
     return;
   }
   const P = J[m.j]; P.bancaFila = false;
-  const reg = { t: Date.now(), quem: P.nome, j: m.j, versao: m.versao, nota: n, mortes: m.res.filter(r => r.morreu).length, res: m.res, esquema: 96, faixas: porFaixa(m.res), ep: +erroPadrao(m.res).toFixed(2) };
+  const nl = notaLimpa(m.res), nc = notaCrit(m.res);
+  const reg = { t: Date.now(), quem: P.nome, j: m.j, versao: m.versao, nota: n, notaLimpa: nl, notaCrit: nc, porPerfil: porPerfil(m.res), mortes: m.res.filter(r => r.morreu).length, res: m.res, esquema: 97, faixas: porFaixa(m.res), ep: +erroPadrao(m.res).toFixed(2) };
   P.ultimaBanca = reg; historicoBanca.push(reg); anexar('banca.jsonl', reg);
-  log('banca ' + P.nome + ' v' + m.versao + ': nota ' + n + ' ± ' + reg.ep + ' (' + reg.faixas.map(f => 'área ' + f.a + ': ' + f.nota).join(' · ') + ')');
+  log('banca ' + P.nome + ' v' + m.versao + ': nota ' + n + ' (limpa ' + nl + ', decide ' + nc + ') ± ' + reg.ep + ' · rede: ' + reg.porPerfil.map(p => p.perfil + ' ' + p.nota).join(', ') + ' (' + reg.faixas.map(f => 'área ' + f.a + ': ' + f.nota).join(' · ') + ')');
   const testada = MUNDOS_ULTIMA_REDE[m.id]; delete MUNDOS_ULTIMA_REDE[m.id];
-  if (testada) { salvarJ(arqVersao(P, m.versao), { quem: P.nome, versao: m.versao, nota: n, mortes: reg.mortes, t: reg.t, esquema: 96, rede: testada }); podarVersoes(P); }
+  if (testada) { salvarJ(arqVersao(P, m.versao), { quem: P.nome, versao: m.versao, nota: n, mortes: reg.mortes, t: reg.t, esquema: 97, rede: testada }); podarVersoes(P); }
   // trava: só vira campeã se passar a atual por mais que o ruído da banca
-  const esperando = campea && campea.esquema !== 96;
+  const esperando = campea && campea.esquema !== 97;
   const mg = campea && !esperando ? margem(m.res, campea.res) : 0;
-  if (!esperando && (!campea || n > campea.nota + mg)) {
-    campea = { t: Date.now(), quem: P.nome, j: m.j, versao: m.versao, nota: n, res: m.res, esquema: 96, faixas: reg.faixas, rede: testada || NE.serialize(P.rede), n: (campea ? (campea.n | 0) + 1 : 1) };
+  const cc = campea && !esperando ? notaCrit(campea.res || []) : 0;   // v9.7: compara pelo critério escolhido
+  if (!esperando && (!campea || nc > cc + mg)) {
+    campea = { t: Date.now(), quem: P.nome, j: m.j, versao: m.versao, nota: n, notaLimpa: nl, notaCrit: nc, porPerfil: reg.porPerfil, res: m.res, esquema: 97, faixas: reg.faixas, rede: testada || NE.serialize(P.rede), n: (campea ? (campea.n | 0) + 1 : 1) };
     salvarJ(path.join(DADOS, 'campea.json'), campea);
     salvarJ(path.join(DADOS, 'campeas', String(campea.n).padStart(4, '0') + '.json'), campea);
-    log('NOVA CAMPEÃ: ' + P.nome + ' v' + m.versao + ' nota ' + n + (mg ? ' (precisava passar de ' + (+(campea.nota)).toFixed(2) + ' + margem)' : ''));
-  } else if (campea && !esperando && n > campea.nota) log(P.nome + ' v' + m.versao + ' passou a campeã por pouco (' + n + ' vs ' + campea.nota + ', margem ' + mg + '): não troca, pode ser sorte');
+    log('NOVA CAMPEÃ: ' + P.nome + ' v' + m.versao + ' nota ' + n + (mg ? ' (critério ' + CFG.campea_criterio + ': ' + nc + ', precisava passar de ' + cc.toFixed(2) + ' + margem)' : ''));
+  } else if (campea && !esperando && nc > cc) log(P.nome + ' v' + m.versao + ' passou a campeã por pouco (' + nc + ' vs ' + cc + ', margem ' + mg + '): não troca, pode ser sorte');
   // regressão: várias bancas seguidas bem abaixo da melhor dela -> volta sozinha para a melhor
   const minhas = historicoBanca.filter(b => b.j === P.j && novaBanca(b));
   const melhor = minhas.reduce((a, b) => (!a || b.nota > a.nota ? b : a), null);
@@ -283,7 +315,7 @@ function fimBanca(m) {
   }
   // a pior Jogadora (com banca feita) copia a campeã, se estiver bem atrás
   const feitas = J.filter(q => q.ultimaBanca && novaBanca(q.ultimaBanca));
-  if (feitas.length === J.length && campea && campea.esquema === 96) {
+  if (feitas.length === J.length && campea && campea.esquema === 97) {
     const pior = feitas.reduce((a, q) => (q.ultimaBanca.nota < a.ultimaBanca.nota ? q : a));
     if (pior.j !== campea.j && pior.ultimaBanca.nota < campea.nota - 1) {
       const r = NE.deserialize(campea.rede);
@@ -410,7 +442,7 @@ function relatorio() {
   const mortes = MORTES.filter(m => m.t >= d0), porArea = {}, causas = {};
   for (const m of mortes) { porArea[m.area] = (porArea[m.area] || 0) + 1; const c = (m.causa || '').replace(/^no Voidborne[^:]*: /, ''); causas[c] = (causas[c] || 0) + 1; }
   const bancas = historicoBanca.filter(b => b.t >= d0 && novaBanca(b));
-  let t = '# Laboratório v9.6 — relatório de ' + dia + '\n\n_Atualizado ' + new Date().toLocaleString() + '_\n\n';
+  let t = '# Laboratório v9.7 — relatório de ' + dia + '\n\n_Atualizado ' + new Date().toLocaleString() + '_\n\n';
   t += '## Campeã\n' + (campea ? campea.quem + ' v' + campea.versao + ' · nota ' + campea.nota + (campea.faixas ? ' (' + campea.faixas.map(f => 'área ' + f.a + ': ' + f.nota).join(' · ') + ')' : '') : 'ainda nenhuma') + '\n\n';
   t += '## Jogadoras\n| | versão | exemplos | fase | concorda no perigo | entropia | última banca |\n|---|---|---|---|---|---|---|\n';
   for (const P of J) { const tr = P.trechos.slice(-30); const c = taxa(tr, 'concPerigo', 'perigo');
@@ -418,6 +450,9 @@ function relatorio() {
   t += '\n## Mortes de hoje por área (' + mortes.length + ')\n' + (Object.keys(porArea).length ? Object.entries(porArea).sort((a, b) => b[1] - a[1]).map(([a, n]) => '- área ' + a + ': ' + n).join('\n') : '- nenhuma') + '\n';
   t += '\n## Causas\n' + (Object.keys(causas).length ? Object.entries(causas).sort((a, b) => b[1] - a[1]).map(([c, n]) => '- ' + c + ': ' + n).join('\n') : '- —') + '\n';
   t += '\n## Bancas de hoje\n' + (bancas.length ? bancas.map(b => '- ' + new Date(b.t).toLocaleTimeString() + ' ' + b.quem + ' v' + b.versao + ': ' + b.nota + ' ± ' + b.ep + ' (' + b.faixas.map(f => f.a + ': ' + f.nota).join(' · ') + ')').join('\n') : '- nenhuma ainda') + '\n';
+  // v9.7: rede simulada
+  t += '\n## Simulador de servidor\n' + (CFG.servidor_simulado ? '| perfil | ping médio (ms) | vidas | mortes | áreas por vida |\n|---|---|---|---|---|\n' + resumoRede().map(x => '| ' + x.perfil + ' | ' + (x.pingMedio ?? '—') + ' | ' + x.vidas + ' | ' + x.mortesPct + '% | ' + x.areasPorVida + ' |').join('\n') : 'desligado (servidor_simulado: false)') + '\n';
+  t += '\n## Campeã: nota limpa x com Voidborne\n' + (campea ? 'com Voidborne ' + campea.nota + ' · limpa (até a 1ª queda) ' + (campea.notaLimpa ?? '—') + ' · decide (' + CFG.campea_criterio + ') ' + (campea.notaCrit ?? '—') + (campea.porPerfil ? '\nPor rede: ' + campea.porPerfil.map(p => p.perfil + ' ' + p.nota).join(' · ') : '') : '—') + '\n';
   t += '\n## Currículo agora\n' + (curriculo.length ? curriculo.map(c => 'área ' + c.a + ' (' + Math.round(c.w * 100) + '%)').join(', ') : 'ainda sem mortes suficientes') + '\n';
   t += '\n## Teto da Professora\n' + (teto ? (semProf.length ? 'Sem professor (ela falha em ≥50%): áreas ' + semProf.join(', ') : 'Ela passou em todas as áreas testadas.') : 'Ainda não medido (rode `node v9\\teto_professora.js`).') + '\n';
   t += '\n## Avisos\n' + (ALERTAS.filter(a => a.t >= d0).map(a => '- ' + new Date(a.t).toLocaleTimeString() + ' ' + a.txt).join('\n') || '- nenhum') + '\n';
@@ -432,16 +467,46 @@ function salvarTudo() {
 setInterval(salvarTudo, 60000);
 
 /* ---------- exportar para o Tampermonkey (só quando você manda) ---------- */
-function exportar() {
+function exportar(endereco) {
   if (!campea) return { ok: false, msg: 'ainda não há campeã (espere a primeira banca)' };
   const alvo = path.join(LT, 'data', 'neural', 'campea.json');
   const bk = path.join(LT, 'data', 'neural', 'backup_v9');
   fs.mkdirSync(bk, { recursive: true });
   const carimbo = new Date().toISOString().replace(/[:.]/g, '-');
+  // v9.8: o script independente para o SEU servidor (rede embutida, roda sozinho no Tampermonkey)
+  const prefs = lerJ(path.join(DADOS, 'exportar.json'), {});
+  const end = String(endereco || prefs.endereco || '').trim();
+  if (!end) return { ok: false, msg: 'diga o endereço do seu servidor (ex.: http://localhost:8080)' };
+  let r;
+  try { r = require('./exportar_campea.js').exportarArquivo({ raiz: RAIZ_EVADES, lt: LT, campea, enderecos: end.split(/[\s,]+/) }); }
+  catch (e) { return { ok: false, msg: String(e.message || e) }; }
+  salvarJ(path.join(DADOS, 'exportar.json'), { endereco: end, t: Date.now() });
   if (fs.existsSync(alvo)) fs.copyFileSync(alvo, path.join(bk, 'campea_antes_' + carimbo + '.json'));
   fs.writeFileSync(alvo, JSON.stringify(campea.rede));
-  log('exportada: ' + campea.quem + ' v' + campea.versao + ' -> ' + alvo + ' (backup em backup_v9)');
-  return { ok: true, msg: 'Campeã ' + campea.quem + ' v' + campea.versao + ' gravada em local-trainer-v7/data/neural/campea.json. Backup da anterior em data/neural/backup_v9. Abra o jogo com ?w=c para ver só ela jogando.' };
+  log('exportada: ' + campea.quem + ' v' + campea.versao + ' -> ' + r.atalho + ' (para ' + r.origens.join(', ') + ')' + (r.avisos.length ? ' · avisos: ' + r.avisos.join('; ') : ''));
+  return { ok: true, endereco: end, baixado: r.baixado, msg: 'Campeã ' + campea.quem + ' v' + campea.versao + ' exportada como script independente:\n' + r.atalho +
+    (r.baixado ? '\n\nCópia em Downloads: ' + r.baixado : '') +
+    '\n\nFunciona em: ' + r.origens.join(', ') + '\nAbra o arquivo no navegador com o Tampermonkey (ou cole em um script novo) e instale. No jogo: F2 liga/desliga.' +
+    (r.avisos.length ? '\n\nAvisos: ' + r.avisos.join('; ') : '') };
+}
+
+/* ---------- v9.9: pacote com TODOS os dados para mandar no chat ---------- */
+let gerandoPacote = false;
+async function pacoteDados() {
+  if (gerandoPacote) return { ok: false, msg: 'já estou montando um pacote, espere terminar' };
+  gerandoPacote = true;
+  try {
+    try { salvarTudo(); } catch (_) {}
+    try { relatorio(); } catch (_) {}
+    let vivo = null;
+    try { const e = estado(); vivo = { log: LOG.slice(-80), alertas: ALERTAS.slice(-30), erros: ERROS.slice(-20), recordes: e.recordes, v96: e.v96, v97: e.v97, cpus: e.cpus, inicio: e.inicio,
+      jogadoras: e.jogadoras.map(({ vidasSerie, ...x }) => x), config: CFG }; } catch (_) {}
+    log('montando o pacote de dados para análise...');
+    const r = await require('./pacote_dados.js').gerarPacote({ raiz: RAIZ, vivo });
+    log('pacote de dados pronto: ' + r.zip + ' (' + r.zipMb + ' MB)');
+    return Object.assign({ ok: true, msg: 'Pacote de dados pronto (' + r.vidas + ' vidas, ' + r.mortes + ' mortes, ' + r.bancas + ' bancas).\n\nMande no chat este arquivo:\n' + r.zip + '  (' + r.zipMb + ' MB)\n\nSe preferir os arquivos soltos (' + r.arquivos.length + ', ' + r.totalMb + ' MB):\n' + r.pasta }, r);
+  } catch (e) { return { ok: false, msg: 'não consegui montar o pacote: ' + (e.message || e) }; }
+  finally { gerandoPacote = false; }
 }
 
 /* ---------- painel ---------- */
@@ -454,10 +519,20 @@ function serie(P) {
   for (const t of P.trechos) { bloco.push(t); seg += t.segundos; if (seg >= 60 * nm) { out.push([t.t, taxa(bloco, 'concPerigo', 'perigo'), porMinuto(bloco.filter(b => b.ajuda === 'dagger'), 'correcoes'), null]); bloco = []; seg = 0; } }
   return out.slice(-80);
 }
+/* v9.7: como ela vai em cada perfil de rede (últimas vidas de treino) */
+function resumoRede() {
+  const g = {};
+  for (const P of J) for (const v of P.vidas) { const p = v.rede ? v.rede.perfil : 'sem rede (v9.6)';
+    const x = g[p] = g[p] || { perfil: p, vidas: 0, mortes: 0, areas: 0, ms: 0, nms: 0 };
+    x.vidas++; if (v.morreu) x.mortes++; x.areas += (v.areaMax || 1) - (v.areaInicial || 1); if (v.rede) { x.ms += v.rede.medio; x.nms++; } }
+  return Object.values(g).map(x => ({ perfil: x.perfil, vidas: x.vidas, mortesPct: Math.round(100 * x.mortes / x.vidas), areasPorVida: r2(x.areas / x.vidas), pingMedio: x.nms ? Math.round(x.ms / x.nms) : null }));
+}
 function estado() {
   return {
+    v97: { rede: resumoRede(), servidor: CFG.servidor_simulado, perfis: CFG.rede_perfis, pesos: CFG.rede_pesos, bancaPerfis: CFG.banca_perfis, criterio: CFG.campea_criterio,
+      campea: campea ? { nota: campea.nota, notaLimpa: campea.notaLimpa, notaCrit: campea.notaCrit, porPerfil: campea.porPerfil } : null },
     v96: { alertas: ALERTAS.slice(-8).reverse(), curriculo, curriculoFrac: CFG.curriculo_fracao, semProf, teto: teto ? { t: teto.t, areas: teto.areas } : null, painelOn, lento,
-      faixas: CFG.banca_faixas, campeaFaixas: campea && campea.faixas, campeaEsperando: !!(campea && campea.esquema !== 96), margem: CFG.margem_campea },
+      faixas: CFG.banca_faixas, campeaFaixas: campea && campea.faixas, campeaEsperando: !!(campea && campea.esquema !== 97), margem: CFG.margem_campea },
     inicio: INICIO, agora: Date.now(), pausado, overlay, cpus, treinoMs, humanos: humanos.length, log: LOG.slice(-25), erros: ERROS.slice(-5),
     focoK, recordes: recordes(),
     mortes: MORTES.slice(-80).reverse(),
@@ -488,7 +563,7 @@ function estado() {
     }),
     mundos: MUNDOS.map(M => ({ k: M.k, j: M.j, visivel: !!M.visivel, modo: M.modo || 'treino', vidas: M.vidas, parado: M.saiu !== undefined })),
     banca: { progresso: BANCA.progresso || null, sementes: CFG.banca_sementes, segundos: CFG.banca_segundos, total: CFG.banca_sementes.length * CFG.banca_faixas.length,
-      historico: historicoBanca.slice(-40).map(b => ({ t: b.t, quem: b.quem, j: b.j, versao: b.versao, nota: b.nota, mortes: b.mortes })),
+      historico: historicoBanca.slice(-40).map(b => ({ t: b.t, quem: b.quem, j: b.j, versao: b.versao, nota: b.nota, notaLimpa: b.notaLimpa, notaCrit: b.notaCrit, porPerfil: b.porPerfil, mortes: b.mortes })),
       ultimo: historicoBanca.length ? (b => ({ t: b.t, quem: b.quem, versao: b.versao, nota: b.nota, res: b.res.map(r => ({ semente: r.semente, areaInicio: r.areaInicio || 1, areaMax: r.areaMax, morreu: r.morreu, completo: r.completo, segundos: r.segundos })) }))(historicoBanca[historicoBanca.length - 1]) : null },
     campea: campea ? { quem: campea.quem, versao: campea.versao, nota: campea.nota, n: campea.n, t: campea.t } : null,
     fantasmas: fantasmas(),
@@ -555,7 +630,9 @@ const server = http.createServer((req, res) => {
       return json(acaoJogadora(P, u.searchParams.get('acao'), u.searchParams.get('v')));
     }
     if (req.method === 'POST' && u.pathname === '/api/overlay') { overlay = !overlay; for (const M of MUNDOS) M.w.postMessage({ tipo: 'overlay', on: overlay }); return json({ overlay }); }
-    if (req.method === 'POST' && u.pathname === '/api/exportar') return json(exportar());
+    if (req.method === 'POST' && u.pathname === '/api/exportar') return json(exportar(u.searchParams.get('endereco')));
+    if (req.method === 'POST' && u.pathname === '/api/pacote') { pacoteDados().then(r => json(r)).catch(e => json({ ok: false, msg: String(e) }, 500)); return; }
+    if (req.method === 'GET' && u.pathname === '/api/exportar') return json(lerJ(path.join(DADOS, 'exportar.json'), {}));
     json({ erro: 'não existe' }, 404);
   } catch (e) { json({ erro: String(e) }, 500); }
 });
