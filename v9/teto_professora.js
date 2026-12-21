@@ -2,6 +2,7 @@
 /* v9.6 — TETO DA PROFESSORA POR ÁREA
  *   node v9\teto_professora.js                 (todas as áreas 1-40, 2 provas de 40 s cada)
  *   node v9\teto_professora.js --areas 10-20 --provas 3 --segundos 60 --paralelo 4
+ *   node v9\teto_professora.js --fundo 1      (v9.7: com a Professora no modo fundo, para comparar)
  * Só a Professora joga (sem rede, sem desenhar a tela: rápido). Em cada área ela começa no
  * início da área com os status que teria chegando lá, e anota se caiu (Voidborne), morreu ou passou.
  * Onde ela falha em >= 50% das provas, a escola marca "sem professor": esses exemplos valem menos
@@ -12,6 +13,7 @@ const { Sim } = require('./sim.js');
 const RAIZ = path.resolve(__dirname, '..'), DADOS = path.join(RAIZ, 'data', 'v9');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const [a0, a1] = String(arg('areas', '1-40')).split('-').map(Number);
+const FUNDO = arg('fundo', '0') === '1';   // v9.7: mede o teto com a Professora no modo fundo
 const PROVAS = +arg('provas', 2), SEG = +arg('segundos', 40), PAR = +arg('paralelo', Math.max(1, os.cpus().length - 1));
 const cfg = (() => { try { return JSON.parse(fs.readFileSync(path.join(DADOS, 'config.json'), 'utf8')); } catch (_) { return {}; } })();
 const EXE = (() => {
@@ -25,7 +27,7 @@ const EXE = (() => {
 if (!EXE) { console.error('Não achei o simulador compilado. Rode antes v9\\iniciar-v9.bat uma vez.'); process.exit(1); }
 
 async function prova(area, semente) {
-  const s = new Sim(EXE, ['--cada', '6', '--futuros', String(cfg.futuros || 2), '--feixe', String(cfg.feixe || 3)]);
+  const s = new Sim(EXE, ['--cada', '6', '--futuros', String(cfg.futuros || 2), '--feixe', String(cfg.feixe || 3), '--calmo', String(cfg.professora_calmo == null ? 6 : cfg.professora_calmo), '--fundo', FUNDO ? '1' : '0']);
   try {
     let h = await s.cmd({ c: 'novo', semente, area }), a = 0, quedas = 0, noVoid = false;
     const t0 = h.tick;

@@ -2,7 +2,7 @@
   "porta": 8767,
   "jogadoras": 4,
   "visiveis_por_jogadora": 1,
-  "rapidos_por_jogadora": "auto",
+  "rapidos_por_jogadora": 1,
   "imitacao_exemplos": 6000,
   "replay": 6,
   "lote": 64,
@@ -16,13 +16,13 @@
   ],
   "banca_segundos": 60,
   "banca_a_cada_updates": 2000,
-  "futuros": 2,
-  "feixe": 3,
+  "futuros": 4,
+  "feixe": 6,
   "ticks_por_decisao": 6,
   "vida_max_segundos": 900,
   "partir_da_campea_v8": true,
-  "treino_voidborne": 0.15,
-  "config_versao": 96,
+  "treino_voidborne": 0.25,
+  "config_versao": 97,
   "banca_faixas": [
     1,
     10,
@@ -32,12 +32,66 @@
   "curriculo_fracao": 0.55,
   "margem_campea": "auto",
   "regressao_provas": 3,
-  "atraso_max_decisoes": 2,
+  "atraso_max_decisoes": 1,
   "tremor_camera": 0.03,
   "alturas_tela": [
     405,
-    450
+    450,
+    387
   ],
   "peso_sem_professor": 0.3,
-  "relatorio_minutos": 30
+  "relatorio_minutos": 30,
+  "servidor_simulado": true,
+  "rede_perfis": {
+    "local": {
+      "ping": 0,
+      "variacao": 0,
+      "perda": 0,
+      "perda_quadro": 0.01,
+      "pico": 0,
+      "pico_ms": 0,
+      "pico_dur_ms": 0
+    },
+    "lan": {
+      "ping": 20,
+      "variacao": 5,
+      "perda": 0,
+      "perda_quadro": 0.02,
+      "pico": 0.0003,
+      "pico_ms": 80,
+      "pico_dur_ms": 300
+    },
+    "remoto": {
+      "ping": 125,
+      "variacao": 20,
+      "perda": 0.005,
+      "perda_quadro": 0.03,
+      "pico": 0.001,
+      "pico_ms": 250,
+      "pico_dur_ms": 600
+    },
+    "estresse": {
+      "ping": 220,
+      "variacao": 60,
+      "perda": 0.02,
+      "perda_quadro": 0.06,
+      "pico": 0.003,
+      "pico_ms": 400,
+      "pico_dur_ms": 900
+    }
+  },
+  "rede_pesos": {
+    "local": 0.5,
+    "lan": 0.35,
+    "remoto": 0.15,
+    "estresse": 0
+  },
+  "banca_perfis": [
+    "local",
+    "lan"
+  ],
+  "campea_criterio": "media",
+  "peso_segurar": 2,
+  "professora_calmo": 0,
+  "variar_cores": 0.03
 }
